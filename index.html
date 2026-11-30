@@ -114,7 +114,7 @@ const SUPABASE_KEY = 'sb_publishable_lkEiFPKXbwo96XB4pSgZpg_dFr-p-38';
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const $app = document.getElementById('app');
-const S = { yo:null, rol:null, vista:'revisar', filtro:'por_revisar', tx:[], cats:[], cuentas:[], rec:[], pc:[], inv:[], mes:null, buscar:'', modo:'mes', anio:null, desde:'', hasta:'', imprimirLista:false, abierta:null, tf:{desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''}, orden:{col:'fecha',dir:-1}, sel:new Set() };
+const S = { yo:null, rol:null, vista:'revisar', filtro:'por_revisar', tx:[], cats:[], cuentas:[], rec:[], pc:[], inv:[], mes:null, buscar:'', modo:'mes', anio:null, desde:'', hasta:'', imprimirLista:false, abierta:null, tf:{desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''}, orden:{col:'fecha',dir:-1}, sel:new Set(), conex:[] };
 
 // ---------- utilidades ----------
 const dinero = n => (n<0?'-':'') + '$' + Math.abs(+n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -166,6 +166,7 @@ async function cargarTodo(){
   ]);
   for(const r of [tx,cats,cu,rec,pc]) if(r.error) console.warn(r.error);
   S.tx=tx.data||[]; S.cats=cats.data||[]; S.cuentas=cu.data||[]; S.rec=rec.data||[]; S.pc=pc.data||[];
+  if(['dueno','admin'].includes(S.rol)){ const cx=await sb.rpc('mis_conexiones'); S.conex=cx.data||[]; }
   if(esDueno()){ const inv=await sb.from('invitaciones').select('*').order('creado'); S.inv=inv.data||[]; }
   const meses=[...new Set(S.tx.map(t=>t.fecha.slice(0,7)))].sort().reverse();
   if(!S.mes || !meses.includes(S.mes)) S.mes=meses[0]||new Date().toISOString().slice(0,7);
@@ -596,6 +597,13 @@ function vAjustes(){
   const propias=S.cats.filter(c=>c.personalizada);
   return `
   <h2>Ajustes</h2>
+  ${['dueno','admin'].includes(S.rol)?`<div class="tarjeta">
+    <h3>Bancos y tarjetas conectados</h3>
+    ${S.conex.length?S.conex.map(c=>`<div class="fila entre lineacat"><span><strong>${esc(c.institucion)}</strong><div class="chico">${c.ultima_sync?'Actualizado '+new Date(c.ultima_sync).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'}):'Esperando primeros movimientos'}</div></span>
+      ${c.estado==='ok'?'<span class="chip ok">Conectado</span>':`<button class="btn p mini reconectar" data-item="${esc(c.item_id)}">Reconectar</button>`}</div>`).join(''):'<p class="chico">Todavía no hay bancos conectados.</p>'}
+    <div class="btns"><button class="btn p" id="conectar">+ Conectar banco o tarjeta</button>${S.conex.length?'<button class="btn s" id="syncAhora">Actualizar ahora</button>':''}</div>
+    <p class="chico">Conecta una por una: Peoples Bank, Amex, Capital One, Synchrony, PayPal y Wells Fargo. Tu contraseña la recibe el banco a través de Plaid; el panel nunca la ve.</p>
+  </div>`:''}
   <div class="tarjeta">
     <h3>Mis cuentas</h3>
     <table>${S.cuentas.map(c=>`<tr><td>${esc(c.nombre)}<div class="chico">${esc(c.institucion)}${c.ultimos4?' · …'+esc(c.ultimos4):''}</div></td><td class="r"><span class="chip ${c.ambito==='negocio'?'negocio':'personal'}">${c.ambito==='negocio'?'Negocio':'Personal'}</span><div class="chico">${c.conexion==='plaid'?'Automática':'Manual'}</div></td></tr>`).join('')}</table>
@@ -619,7 +627,34 @@ function vAjustes(){
     <p class="chico">La persona entra a esta misma página, toca "Primera vez: crear mi cuenta" con ese correo y recibe su acceso automáticamente.</p>
   </div>`:''}`;
 }
+function cargarPlaid(){
+  return new Promise((ok,mal)=>{ if(window.Plaid) return ok(); const sc=document.createElement('script'); sc.src='https://cdn.plaid.com/link/v2/stable/link-initialize.js'; sc.onload=ok; sc.onerror=()=>mal(new Error('No se pudo cargar Plaid')); document.head.appendChild(sc); });
+}
+async function abrirPlaid(itemId){
+  try{
+    toast('Abriendo Plaid…'); await cargarPlaid();
+    const {data,error}=await sb.functions.invoke('plaid',{body:{action:'link_token',item_id:itemId||undefined}});
+    if(error||data?.error) throw new Error(data?.error||error.message);
+    const h=Plaid.create({token:data.link_token,
+      onSuccess:async(public_token,meta)=>{
+        toast('Conectado. Bajando movimientos… puede tardar un minuto');
+        const r=await sb.functions.invoke('plaid',{body:itemId?{action:'reconectado',item_id:itemId}:{action:'exchange',public_token,institucion:meta.institution?.name,institucion_id:meta.institution?.institution_id}});
+        if(r.error||r.data?.error) toast('Conectado, pero: '+(r.data?.error||r.error.message)); else toast(`Listo: ${r.data?.nuevos??0} movimientos nuevos`);
+        await cargarTodo(); pintar();
+      },
+      onExit:(err)=>{ if(err) toast('Plaid: '+(err.display_message||err.error_message||'se cerró')); }
+    });
+    h.open();
+  }catch(e){ toast(e.message); }
+}
 enganchar.ajustes=()=>{
+  document.getElementById('conectar')?.addEventListener('click',()=>abrirPlaid());
+  document.querySelectorAll('.reconectar').forEach(b=>b.onclick=()=>abrirPlaid(b.dataset.item));
+  document.getElementById('syncAhora')?.addEventListener('click',async()=>{
+    toast('Actualizando…'); const r=await sb.functions.invoke('plaid',{body:{action:'sync'}});
+    if(r.error||r.data?.error) return toast('Error: '+(r.data?.error||r.error.message));
+    toast(`${r.data.nuevos} movimientos nuevos`); await cargarTodo(); pintar();
+  });
   document.getElementById('ncAdd')?.addEventListener('click',async()=>{
     const nombre=document.getElementById('ncNombre').value.trim(), ambito=document.getElementById('ncAmb').value;
     if(!nombre) return;
