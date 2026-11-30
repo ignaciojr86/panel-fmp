@@ -129,12 +129,13 @@ function tipoPara(cat, monto){
   if(/Intereses/.test(cat.nombre)) return 'interes';
   return monto>=0?'reembolso':'gasto';
 }
-const ambitoPara = cat => cat && cat.ambito==='negocio' ? 'negocio' : 'personal';
+const esNegocio = cat => !!cat && (cat.ambito==='negocio' || (cat.ambito==='ingreso' && !!cat.linea_schedule_c));
+const ambitoPara = cat => esNegocio(cat) ? 'negocio' : 'personal';
 
 function opcionesCategoria(sel){
-  const grupos=[['negocio','Negocio (FMP)'],['personal','Personal'],['transferencia','Movimientos entre cuentas / deudas'],['ingreso','Ingresos']];
+  const grupos=[['negocio','Gastos del negocio (FMP)'],['personal','Gastos personales'],['transferencia','Movimientos entre cuentas / deudas'],['ingN','Ingresos del negocio (1099)'],['ingP','Ingresos personales']];
   return '<option value="">— Elegir categoría —</option>' + grupos.map(([a,t])=>{
-    const cs=S.cats.filter(c=>c.ambito===a && c.activa);
+    const cs=S.cats.filter(c=>c.activa && (a==='ingN'?(c.ambito==='ingreso'&&c.linea_schedule_c):a==='ingP'?(c.ambito==='ingreso'&&!c.linea_schedule_c):c.ambito===a));
     if(!cs.length) return '';
     return `<optgroup label="${t}">${cs.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.nombre)}</option>`).join('')}</optgroup>`;
   }).join('');
@@ -241,7 +242,7 @@ function vRevisar(){
 function tarjetaTx(t){
   const cat=catPorId(t.categoria_id), cu=S.cuentas.find(c=>c.id===t.cuenta_id);
   const estado = t.estado==='confirmada'?'<span class="chip ok">Confirmado</span>': t.estado==='sugerida'?'<span class="chip pend">Sugerido</span>':'<span class="chip pend">Pendiente</span>';
-  const amb = cat && ['negocio','personal'].includes(cat.ambito) ? `<span class="chip ${t.ambito}">${t.ambito==='negocio'?'Negocio':'Personal'}</span>` : (cat?`<span class="chip">${cat.ambito==='ingreso'?'Ingreso':'Movimiento'}</span>`:'');
+  const amb = cat && (['negocio','personal'].includes(cat.ambito)||cat.ambito==='ingreso') ? `<span class="chip ${t.ambito}">${t.ambito==='negocio'?'Negocio':'Personal'}</span>` : (cat?`<span class="chip">Movimiento</span>`:'');
   return `
   <div class="tarjeta" data-id="${t.id}">
     <div class="fila entre"><strong>${esc(t.comercio||'Sin nombre')}</strong><span class="monto ${t.monto>=0?'pos':'neg'}">${dinero(t.monto)}</span></div>
@@ -306,11 +307,11 @@ enganchar.revisar=()=>{
 
 // ----- Reportes -----
 function calcular(lista){
-  const r={entro:0,gastos:0,deudas:0,intereses:0,neg:0,per:0,porCat:{}};
+  const r={entro:0,gastos:0,deudas:0,intereses:0,neg:0,per:0,porCat:{},porIng:{},entroNeg:0};
   for(const t of lista){
     const m=+t.monto;
     if(t.tipo==='transferencia') continue;
-    if(t.tipo==='ingreso'||t.tipo==='reembolso'){ if(m>0) r.entro+=m; else r.gastos+=-m; continue; }
+    if(t.tipo==='ingreso'||t.tipo==='reembolso'){ if(m>0){ r.entro+=m; const k=t.categoria_id||0; r.porIng[k]=(r.porIng[k]||0)+m; if(t.ambito==='negocio') r.entroNeg+=m; } else r.gastos+=-m; continue; }
     if(t.tipo==='pago_deuda'){ r.deudas+=-m; continue; }
     if(m<0){
       r.gastos+=-m;
@@ -341,6 +342,9 @@ function vReportes(){
   const anio=S.modo==='anio'?S.anio:(S.modo==='mes'?S.mes.slice(0,4):S.hasta.slice(0,4));
   const negAnio=S.tx.filter(t=>t.fecha.startsWith(anio) && t.ambito==='negocio' && t.monto<0 && t.tipo!=='transferencia');
   const sch={}; for(const t of negAnio){ const c=catPorId(t.categoria_id); const k=c?.linea_schedule_c||'Sin categoría'; sch[k]=sch[k]||{total:0,cats:new Set()}; sch[k].total+=-t.monto*((c?.deducible_pct??100)/100); if(c) sch[k].cats.add(c.nombre); }
+  const ingNegAnio=S.tx.filter(t=>t.fecha.startsWith(anio) && t.ambito==='negocio' && t.monto>0 && t.tipo==='ingreso');
+  const porPlat={}; for(const t of ingNegAnio){ const c=catPorId(t.categoria_id); const k=c?.nombre||'Sin categoría'; porPlat[k]=(porPlat[k]||0)+(+t.monto); }
+  const brutoNeg=Object.values(porPlat).reduce((a,b)=>a+b,0);
   const deudasMes=delMes.filter(t=>t.tipo==='pago_deuda'); const porDeuda={};
   for(const t of deudasMes){ porDeuda[t.comercio]=(porDeuda[t.comercio]||0)+(-t.monto); }
   const recMes=S.rec.filter(x=>x.decision!=='cancelada').reduce((s,x)=>s+(+x.monto_tipico||0),0);
@@ -359,6 +363,10 @@ function vReportes(){
     <div class="kpi"><div class="l">Gastos</div><div class="v">${dinero(r.gastos)}</div></div>
     <div class="kpi"><div class="l">Pagos a deudas</div><div class="v">${dinero(r.deudas)}</div></div>
     <div class="kpi destacado"><div class="l">Se quedó contigo</div><div class="v">${dinero(r.quedo)}</div></div>
+  </div>
+  <div class="tarjeta">
+    <h3>¿De dónde vino el dinero?</h3>
+    ${Object.keys(r.porIng).length?Object.entries(r.porIng).sort((a,b)=>b[1]-a[1]).map(([id,v])=>{const c=catPorId(+id);const tag=!c?'<span class="chip pend">Sin categoría</span>':/W-2/.test(c.nombre)?'<span class="chip personal">W-2</span>':c.linea_schedule_c?'<span class="chip negocio">1099 · Negocio</span>':'<span class="chip">Otro</span>';return `<div class="lineacat"><div class="fila entre"><span>${esc(c?.nombre||'Sin categoría')} ${tag}</span><span class="monto pos">${dinero(v)}</span></div><div class="barra" style="background:var(--gris1)"><i style="width:${v/r.entro*100}%;background:var(--verde)"></i></div></div>`;}).join(''):'<div class="chico">No entró dinero en este periodo.</div>'}
   </div>
   <div class="tarjeta">
     <h3>Personal vs negocio</h3>
@@ -380,7 +388,10 @@ function vReportes(){
   </div>
   <div class="tarjeta">
     <h3>Negocio ${anio} para taxes (Schedule C)</h3>
-    ${Object.keys(sch).length?`<table><tr><th>Línea</th><th class="r">Total</th></tr>${Object.entries(sch).sort().map(([k,v])=>`<tr><td>${esc(k)}<div class="chico">${esc([...v.cats].join(', '))}</div></td><td class="r">${dinero(v.total)}</td></tr>`).join('')}<tr><th>Total deducible</th><th class="r">${dinero(Object.values(sch).reduce((s,v)=>s+v.total,0))}</th></tr></table>`:'<div class="chico">Aún no hay gastos del negocio este año.</div>'}
+    <table><tr><th>Línea 1 – Ingresos brutos</th><th class="r">${dinero(brutoNeg)}</th></tr>${Object.entries(porPlat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td class="chico" style="padding-left:14px">${esc(k)}</td><td class="r chico">${dinero(v)}</td></tr>`).join('')}</table>
+    <div style="height:10px"></div>
+    ${Object.keys(sch).length?`<table><tr><th>Gastos por línea</th><th class="r">Total</th></tr>${Object.entries(sch).sort().map(([k,v])=>`<tr><td>${esc(k)}<div class="chico">${esc([...v.cats].join(', '))}</div></td><td class="r">${dinero(v.total)}</td></tr>`).join('')}<tr><th>Total deducible</th><th class="r">${dinero(Object.values(sch).reduce((s,v)=>s+v.total,0))}</th></tr></table>`:'<div class="chico">Aún no hay gastos del negocio este año.</div>'}
+    <div class="fila entre" style="margin-top:10px;padding-top:8px;border-top:2px solid var(--gris9)"><strong>Ganancia neta del negocio</strong><strong class="monto">${dinero(brutoNeg-Object.values(sch).reduce((s,v)=>s+v.total,0))}</strong></div>
     <p class="chico">Las comidas de negocio cuentan al 50%. Confirma con tu contador antes de declarar.</p>
     <button class="btn s mini noprint" id="csv">Descargar movimientos del periodo (CSV)</button>
   </div>
