@@ -638,14 +638,14 @@ function vRecurrentes(){
     ${xs.map(r=>{const c=catPorId(r.categoria_id); return `
     <div class="tarjeta" data-r="${r.id}">
       <div class="fila entre"><strong>${esc(r.comercio)}</strong><span class="monto">${dinero(r.monto_tipico)}</span></div>
-      <div class="chico">${esc(catN(c))} · ${r.veces} ${L(r.veces==1?'cobro':'cobros',r.veces==1?'charge':'charges')} · ${L('último','last')} ${fechaCorta(r.ultima_fecha)} <span class="chip ${r.ambito}">${ambN(r.ambito)}</span></div>
+      <div class="chico">${esc(catN(c))} · ${({semanal:L('cada semana','weekly'),quincenal:L('cada 2 semanas','every 2 weeks'),mensual:L('cada mes','monthly'),bimestral:L('cada 2 meses','every 2 months'),trimestral:L('cada 3 meses','quarterly'),anual:L('cada año','yearly')})[r.frecuencia]||''} · ${r.veces} ${L(r.veces==1?'cobro':'cobros',r.veces==1?'charge':'charges')} · ${L('último','last')} ${fechaCorta(r.ultima_fecha)} <span class="chip ${r.ambito}">${ambN(r.ambito)}</span></div>
       ${r.nota?`<div class="aviso">⚠️ ${esc(r.nota)}</div>`:''}
       ${puedeEditar() && ['dueno','admin'].includes(S.rol)?`<div class="btns">
         ${k!=='mantener'?`<button class="btn s mini mant">${L('Se queda','Keep')}</button>`:''}
         ${k!=='cancelar'&&k!=='cancelada'?`<button class="btn p mini canc">${L('Cancelar','Cancel it')}</button>`:''}
         ${k==='cancelar'?`<button class="btn v mini lista">${L('Ya lo cancelé','I cancelled it')}</button>`:''}
       </div>`:''}
-    </div>`;}).join('')}`;}).join('') || `<div class="vacio">${L('Aún no se detectan cobros repetidos.','No recurring charges detected yet.')}</div>`}`;
+    </div>`;}).join('')}`;}).join('') || `<div class="vacio">${L('Aún no se detectan cobros repetidos. Se revisan solos cada vez que llegan movimientos del banco.','No recurring charges detected yet. They are checked automatically whenever new bank transactions arrive.')}</div>`}`;
 }
 enganchar.recurrentes=()=>{
   document.querySelectorAll('[data-r]').forEach(el=>{
