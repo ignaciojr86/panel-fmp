@@ -717,19 +717,25 @@ function vAjustes(){
     <p class="chico" style="margin-top:-4px">Borra todos los movimientos, cobros fijos, la lista "Por cancelar" y los bancos conectados. Se conservan tus categorías, las reglas aprendidas, tus cuentas, las personas con acceso y la bitácora.</p>
     <button class="btn s" id="reiniciar" style="color:var(--rojo-osc)">Poner todo en ceros</button></div>`:''}`;
 }
+async function llamarPlaid(body){
+  const r=await sb.functions.invoke('plaid',{body});
+  if(r.error){ let msg=r.error.message; try{ const j=await r.error.context.json(); msg=j.error||msg; if(j.detalle) msg+=' ('+j.detalle+')'; }catch(_){} return {error:msg}; }
+  if(r.data?.error) return {error:r.data.error};
+  return {data:r.data};
+}
 function cargarPlaid(){
   return new Promise((ok,mal)=>{ if(window.Plaid) return ok(); const sc=document.createElement('script'); sc.src='https://cdn.plaid.com/link/v2/stable/link-initialize.js'; sc.onload=ok; sc.onerror=()=>mal(new Error('No se pudo cargar Plaid')); document.head.appendChild(sc); });
 }
 async function abrirPlaid(itemId){
   try{
     toast('Abriendo Plaid…'); await cargarPlaid();
-    const {data,error}=await sb.functions.invoke('plaid',{body:{action:'link_token',item_id:itemId||undefined}});
-    if(error||data?.error) throw new Error(data?.error||error.message);
+    const {data,error}=await llamarPlaid({action:'link_token',item_id:itemId||undefined});
+    if(error) throw new Error(error);
     const h=Plaid.create({token:data.link_token,
       onSuccess:async(public_token,meta)=>{
         toast('Conectado. Bajando movimientos… puede tardar un minuto');
-        const r=await sb.functions.invoke('plaid',{body:itemId?{action:'reconectado',item_id:itemId}:{action:'exchange',public_token,institucion:meta.institution?.name,institucion_id:meta.institution?.institution_id}});
-        if(r.error||r.data?.error) toast('Conectado, pero: '+(r.data?.error||r.error.message)); else toast(`Listo: ${r.data?.nuevos??0} movimientos nuevos`);
+        const r=await llamarPlaid(itemId?{action:'reconectado',item_id:itemId}:{action:'exchange',public_token,institucion:meta.institution?.name,institucion_id:meta.institution?.institution_id});
+        if(r.error) toast('Conectado, pero: '+r.error); else toast(`Listo: ${r.data?.nuevos??0} movimientos nuevos`);
         await cargarTodo(); pintar();
       },
       onExit:(err)=>{ if(err) toast('Plaid: '+(err.display_message||err.error_message||'se cerró')); }
@@ -741,23 +747,23 @@ enganchar.ajustes=()=>{
   document.getElementById('verBitacora')?.addEventListener('click',()=>{S.bit=undefined;S.vista='bitacora';pintar();scrollTo(0,0);});
   document.querySelectorAll('.quitarBanco').forEach(b=>b.onclick=async()=>{
     if(!confirm(`¿Quitar ${b.dataset.n}? Dejará de bajar movimientos y de cobrarse en Plaid. El historial que ya bajó se conserva.`)) return;
-    const r=await sb.functions.invoke('plaid',{body:{action:'quitar',item_id:b.dataset.item}});
-    if(r.error||r.data?.error) return toast('Error: '+(r.data?.error||r.error.message));
+    const r=await llamarPlaid({action:'quitar',item_id:b.dataset.item});
+    if(r.error) return toast('Error: '+r.error);
     toast('Banco quitado'); await cargarTodo(); pintar();
   });
   document.getElementById('reiniciar')?.addEventListener('click',async()=>{
     const v=prompt('Esto borra TODOS los movimientos y bancos conectados. No se puede deshacer.\n\nPara confirmar escribe: BORRAR');
     if(v===null) return; if(v.trim()!=='BORRAR') return toast('No se borró nada (no escribiste BORRAR)');
     toast('Borrando…');
-    const r=await sb.functions.invoke('plaid',{body:{action:'reiniciar',confirmacion:'BORRAR'}});
-    if(r.error||r.data?.error) return toast('Error: '+(r.data?.error||r.error.message));
+    const r=await llamarPlaid({action:'reiniciar',confirmacion:'BORRAR'});
+    if(r.error) return toast('Error: '+r.error);
     toast(`Listo: se borraron ${r.data.movimientos} movimientos. Todo en ceros.`); await cargarTodo(); pintar();
   });
   document.getElementById('conectar')?.addEventListener('click',()=>abrirPlaid());
   document.querySelectorAll('.reconectar').forEach(b=>b.onclick=()=>abrirPlaid(b.dataset.item));
   document.getElementById('syncAhora')?.addEventListener('click',async()=>{
-    toast('Actualizando…'); const r=await sb.functions.invoke('plaid',{body:{action:'sync'}});
-    if(r.error||r.data?.error) return toast('Error: '+(r.data?.error||r.error.message));
+    toast('Actualizando…'); const r=await llamarPlaid({action:'sync'});
+    if(r.error) return toast('Error: '+r.error);
     toast(`${r.data.nuevos} movimientos nuevos`); await cargarTodo(); pintar();
   });
   document.getElementById('ncAdd')?.addEventListener('click',async()=>{
