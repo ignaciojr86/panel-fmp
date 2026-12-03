@@ -131,7 +131,7 @@ const SUPABASE_KEY = 'sb_publishable_lkEiFPKXbwo96XB4pSgZpg_dFr-p-38';
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const $app = document.getElementById('app');
-const S = { yo:null, rol:null, vista:'revisar', filtro:'por_revisar', tx:[], cats:[], cuentas:[], rec:[], pc:[], inv:[], mes:null, buscar:'', modo:'mes', anio:null, desde:'', hasta:'', imprimirLista:false, abierta:null, tf:{desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''}, orden:{col:'fecha',dir:-1}, sel:new Set(), conex:[], inicio:'2026-12-01', lang:(()=>{try{return localStorage.getItem('fmp_lang')||'es'}catch(_){return 'es'}})() };
+const S = { yo:null, rol:null, vista:'revisar', filtro:'por_revisar', tx:[], cats:[], cuentas:[], rec:[], pc:[], inv:[], mes:null, buscar:'', modo:'mes', anio:null, desde:'', hasta:'', imprimirLista:false, abierta:null, tf:{desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''}, orden:{col:'fecha',dir:-1}, sel:new Set(), conex:[], inicio:'2026-12-01', conf:{}, lang:(()=>{try{return localStorage.getItem('fmp_lang')||'es'}catch(_){return 'es'}})() };
 
 // ---------- utilidades ----------
 const dinero = n => (n<0?'-':'') + '$' + Math.abs(+n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -199,7 +199,7 @@ async function cargarTodo(){
     sb.from('por_cancelar').select('*').order('hecho').order('creado',{ascending:false}),
   ]);
   for(const r of [tx,cats,cu,rec,pc]) if(r.error) console.warn(r.error);
-  const cf=await sb.from('configuracion').select('fecha_inicio').maybeSingle(); if(cf.data?.fecha_inicio) S.inicio=cf.data.fecha_inicio;
+  const cf=await sb.from('configuracion').select('*').maybeSingle(); if(cf.data){ S.conf=cf.data; if(cf.data.fecha_inicio) S.inicio=cf.data.fecha_inicio; }
   S.tx=tx.data||[]; S.cats=cats.data||[]; S.cuentas=cu.data||[]; S.rec=rec.data||[]; S.pc=pc.data||[];
   if(['dueno','admin'].includes(S.rol)){ const cx=await sb.rpc('mis_conexiones'); S.conex=cx.data||[]; }
   if(esDueno()){ const inv=await sb.from('invitaciones').select('*').order('creado'); S.inv=inv.data||[]; }
@@ -724,6 +724,16 @@ function vAjustes(){
     <div class="btns"><button class="btn s mini" data-ini="2026-12-01">${L('1 dic 2026 (prueba)','Dec 1, 2026 (test)')}</button><button class="btn s mini" data-ini="2027-01-01">${L('1 ene 2027','Jan 1, 2027')}</button></div>
   </div>
   <div class="tarjeta">
+    <h3>${L('Correo de resumen diario','Daily summary email')}</h3>
+    <p class="chico" style="margin-top:-4px">${L(`Llega a ${esc(S.yo?.correo||'tu correo')} con los movimientos nuevos y los que siguen sin confirmar. Lo que ya confirmaste durante el día no aparece.`,`Sent to ${esc(S.yo?.correo||'your email')} with new transactions and the ones still not confirmed. What you already confirmed during the day is not listed.`)}</p>
+    <div class="fila" style="flex-wrap:wrap">
+      <label class="fila" style="gap:6px"><input type="checkbox" id="resActivo" ${S.conf.resumen_activo!==false?'checked':''} style="width:20px;height:20px;accent-color:var(--rojo)"> ${L('Activado','On')}</label>
+      <select id="resHora" style="width:auto;flex:1">${Array.from({length:24},(_,h)=>`<option value="${h}" ${h===(S.conf.resumen_hora??20)?'selected':''}>${new Date(2026,0,1,h).toLocaleTimeString(loc(),{hour:'numeric',minute:'2-digit'})}</option>`).join('')}</select>
+    </div>
+    <div class="btns"><button class="btn s mini" id="resPrueba">✉️ ${L('Enviar uno de prueba ahora','Send a test now')}</button></div>
+    <p class="chico">${L('Hora de Kansas (centro).','Central time (Kansas).')}</p>
+  </div>
+  <div class="tarjeta">
     <h3>${L('Bancos y tarjetas conectados','Connected banks & cards')}</h3>
     ${S.conex.length?S.conex.map(c=>`<div class="fila entre lineacat"><span><strong>${esc(c.institucion)}</strong><div class="chico">${c.ultima_sync?L('Actualizado ','Updated ')+new Date(c.ultima_sync).toLocaleString(loc(),{dateStyle:'short',timeStyle:'short'}):L('Esperando primeros movimientos','Waiting for first transactions')}</div></span>
       <span>${c.estado==='ok'?`<span class="chip ok">${L('Conectado','Connected')}</span>`:`<button class="btn p mini reconectar" data-item="${esc(c.item_id)}">${L('Reconectar','Reconnect')}</button>`} <button class="btn s mini quitarBanco" data-item="${esc(c.item_id)}" data-n="${esc(c.institucion)}">${L('Quitar','Remove')}</button></span></div>`).join(''):`<p class="chico">${L('Todavía no hay bancos conectados.','No banks connected yet.')}</p>`}
@@ -785,6 +795,15 @@ async function abrirPlaid(itemId){
   }catch(e){ toast(e.message); }
 }
 enganchar.ajustes=()=>{
+  const guardarRes=async(c)=>{ const {error}=await sb.from('configuracion').update(c).eq('id',1); if(error) return toast('Error: '+error.message); Object.assign(S.conf,c); toast(L('Guardado','Saved')); };
+  document.getElementById('resActivo')?.addEventListener('change',e=>guardarRes({resumen_activo:e.target.checked}));
+  document.getElementById('resHora')?.addEventListener('change',e=>guardarRes({resumen_hora:+e.target.value}));
+  document.getElementById('resPrueba')?.addEventListener('click',async()=>{
+    toast(L('Enviando…','Sending…'));
+    const r=await sb.functions.invoke('resumen',{body:{action:'prueba'}});
+    let err=r.data?.error; if(r.error){ err=r.error.message; try{ const j=await r.error.context.json(); err=j.error||err; }catch(_){} }
+    toast(err?L('No se pudo: ','Failed: ')+err:L('Listo, revisa tu correo','Done, check your email'));
+  });
   const guardarInicio=async(f)=>{ if(!f) return; const {error}=await sb.from('configuracion').update({fecha_inicio:f,actualizado:new Date().toISOString()}).eq('id',1); if(error) return toast('Error: '+error.message); S.inicio=f; toast(L(`Revisando desde el ${fechaLarga(f)}`,`Reviewing from ${fechaLarga(f)}`)); pintar(); };
   document.getElementById('gInicio')?.addEventListener('click',()=>guardarInicio(document.getElementById('fInicio').value));
   document.querySelectorAll('[data-ini]').forEach(b=>b.onclick=()=>guardarInicio(b.dataset.ini));
