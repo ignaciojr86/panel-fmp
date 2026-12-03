@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" id="raiz">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -75,6 +75,11 @@
   .hecho{text-decoration:line-through;color:var(--gris5)}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .solo-print{display:none}
+  header h1{white-space:nowrap;flex:0 0 auto}
+  header .quien{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+  @media(max-width:420px){header .quien{display:none} header h1{flex:1}}
+  .btnIdioma{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:700;cursor:pointer}
+  .login .btnIdioma{background:#fff;color:var(--rojo);border-color:var(--gris3);position:absolute;top:14px;right:14px}
   .btnCat{width:100%;text-align:left;padding:10px 12px;border:1px solid var(--gris3);border-radius:10px;background:#fff;color:var(--gris9);display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer}
   .btnCat .vacia{color:var(--gris5)}
   .btnCat.mini{padding:6px 8px;font-size:13px;min-width:170px}
@@ -126,14 +131,31 @@ const SUPABASE_KEY = 'sb_publishable_lkEiFPKXbwo96XB4pSgZpg_dFr-p-38';
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const $app = document.getElementById('app');
-const S = { yo:null, rol:null, vista:'revisar', filtro:'por_revisar', tx:[], cats:[], cuentas:[], rec:[], pc:[], inv:[], mes:null, buscar:'', modo:'mes', anio:null, desde:'', hasta:'', imprimirLista:false, abierta:null, tf:{desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''}, orden:{col:'fecha',dir:-1}, sel:new Set(), conex:[] };
+const S = { yo:null, rol:null, vista:'revisar', filtro:'por_revisar', tx:[], cats:[], cuentas:[], rec:[], pc:[], inv:[], mes:null, buscar:'', modo:'mes', anio:null, desde:'', hasta:'', imprimirLista:false, abierta:null, tf:{desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''}, orden:{col:'fecha',dir:-1}, sel:new Set(), conex:[], lang:(()=>{try{return localStorage.getItem('fmp_lang')||'es'}catch(_){return 'es'}})() };
 
 // ---------- utilidades ----------
 const dinero = n => (n<0?'-':'') + '$' + Math.abs(+n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fechaCorta = f => { const [y,m,d]=f.split('-'); return `${d}/${m}`; };
-const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-const nombreMes = k => { const [y,m]=k.split('-'); return `${MESES[+m-1]} ${y}`; };
+const EN = () => S.lang==='en';
+const L = (es,en) => EN()?en:es;
+const loc = () => EN()?'en-US':'es-MX';
+const fechaCorta = f => { const [y,m,d]=f.split('-'); return EN()?`${m}/${d}`:`${d}/${m}`; };
+const fechaLarga = f => { const [y,m,d]=f.split('-'); return EN()?`${m}/${d}/${y}`:`${d}/${m}/${y}`; };
+const nombreMes = k => { const [y,m]=k.split('-'); const t=new Date(+y,+m-1,1).toLocaleDateString(loc(),{month:'long',year:'numeric'}); return t.charAt(0).toUpperCase()+t.slice(1); };
+const catN = c => c ? (EN()&&c.nombre_en?c.nombre_en:c.nombre) : '';
+const lineaN = c => c ? (EN()&&c.linea_en?c.linea_en:(c.linea_schedule_c||'')) : '';
+const cuentaN = c => c ? (EN()&&c.nombre_en?c.nombre_en:c.nombre) : '';
+const ambN = a => a==='negocio'?L('Negocio','Business'):L('Personal','Personal');
+const TIPOS = {gasto:['Gasto','Expense'],ingreso:['Ingreso','Income'],transferencia:['Traspaso','Transfer'],pago_deuda:['Pago a deuda','Debt payment'],interes:['Interés','Interest'],comision:['Comisión','Fee'],reembolso:['Reembolso','Refund']};
+const tipoN = t => (TIPOS[t]||[t,t])[EN()?1:0];
+const ESTADOS = {pendiente:['Pendiente','Pending'],sugerida:['Sugerido','Suggested'],confirmada:['Confirmado','Confirmed']};
+const estadoN = e => (ESTADOS[e]||[e,e])[EN()?1:0];
+async function cambiarIdioma(l){
+  S.lang=l; try{localStorage.setItem('fmp_lang',l)}catch(_){}
+  document.getElementById('raiz').lang=l;
+  if(S.yo){ sb.from('miembros').update({idioma:l}).eq('user_id',S.yo.user_id).then(()=>{}); pintar(); } else pintarLogin();
+}
+const botonIdioma = () => `<button class="btnIdioma" data-lang="${EN()?'es':'en'}" title="${L('Cambiar a inglés','Switch to Spanish')}">${EN()?'ES':'EN'}</button>`;
 function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.remove('on'),2200); }
 const puedeEditar = () => ['dueno','admin','negocio'].includes(S.rol);
 const esDueno = () => S.rol==='dueno';
@@ -159,11 +181,11 @@ const esNegocio = cat => !!cat && (cat.ambito==='negocio' || (cat.ambito==='ingr
 const ambitoPara = cat => esNegocio(cat) ? 'negocio' : 'personal';
 
 function opcionesCategoria(sel){
-  const grupos=[['negocio','Gastos del negocio (FMP)'],['personal','Gastos personales'],['transferencia','Movimientos entre cuentas / deudas'],['ingN','Ingresos del negocio (1099)'],['ingP','Ingresos personales']];
-  return '<option value="">— Elegir categoría —</option>' + grupos.map(([a,t])=>{
+  const grupos=[['negocio',L('Gastos del negocio (FMP)','Business expenses (FMP)')],['personal',L('Gastos personales','Personal expenses')],['transferencia',L('Movimientos entre cuentas / deudas','Transfers / debt payments')],['ingN',L('Ingresos del negocio (1099)','Business income (1099)')],['ingP',L('Ingresos personales','Personal income')]];
+  return `<option value="">${L('— Elegir categoría —','— Choose category —')}</option>` + grupos.map(([a,t])=>{
     const cs=S.cats.filter(c=>c.activa && (a==='ingN'?(c.ambito==='ingreso'&&c.linea_schedule_c):a==='ingP'?(c.ambito==='ingreso'&&!c.linea_schedule_c):c.ambito===a));
     if(!cs.length) return '';
-    return `<optgroup label="${t}">${cs.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.nombre)}</option>`).join('')}</optgroup>`;
+    return `<optgroup label="${t}">${cs.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(catN(c))}</option>`).join('')}</optgroup>`;
   }).join('');
 }
 
@@ -189,32 +211,33 @@ async function cargarTodo(){
 // ---------- pantallas ----------
 function pintarLogin(msg='', tipo='error'){
   $app.innerHTML = `
-  <div class="login">
+  <div class="login" style="position:relative">${botonIdioma()}
     <div class="logo">FMP</div>
     <div class="tarjeta">
       <h2 style="text-align:center;margin-top:0">Panel FMP</h2>
-      <p class="chico" style="text-align:center;margin-top:-6px">Finanzas personales y del negocio</p>
+      <p class="chico" style="text-align:center;margin-top:-6px">${L('Finanzas personales y del negocio','Personal & business finances')}</p>
       ${msg?`<div class="${tipo}">${msg}</div>`:''}
-      <label class="l">Correo</label><input id="lc" type="email" autocomplete="email">
-      <label class="l">Contraseña</label><input id="lp" type="password" autocomplete="current-password">
-      <div class="btns"><button class="btn p" id="entrar" style="flex:1">Entrar</button></div>
-      <div class="btns"><button class="btn s mini" id="crear" style="flex:1">Primera vez: crear mi cuenta</button></div>
-      <p class="chico" style="margin-top:12px">Solo pueden entrar las personas invitadas por el dueño.</p>
+      <label class="l">${L('Correo','Email')}</label><input id="lc" type="email" autocomplete="email">
+      <label class="l">${L('Contraseña','Password')}</label><input id="lp" type="password" autocomplete="current-password">
+      <div class="btns"><button class="btn p" id="entrar" style="flex:1">${L('Entrar','Sign in')}</button></div>
+      <div class="btns"><button class="btn s mini" id="crear" style="flex:1">${L('Primera vez: crear mi cuenta','First time: create my account')}</button></div>
+      <p class="chico" style="margin-top:12px">${L('Solo pueden entrar las personas invitadas por el dueño.','Only people invited by the owner can sign in.')}</p>
     </div>
   </div>`;
+  document.querySelector('.btnIdioma').onclick=e=>cambiarIdioma(e.currentTarget.dataset.lang);
   const val=()=>[document.getElementById('lc').value.trim(),document.getElementById('lp').value];
   document.getElementById('entrar').onclick=async()=>{
-    const [email,password]=val(); if(!email||!password) return pintarLogin('Escribe tu correo y contraseña.');
+    const [email,password]=val(); if(!email||!password) return pintarLogin(L('Escribe tu correo y contraseña.','Enter your email and password.'));
     const {error}=await sb.auth.signInWithPassword({email,password});
-    if(error) pintarLogin(/confirm/i.test(error.message)?'Primero confirma tu correo: abre el mensaje que te llegó y toca el enlace.':'Correo o contraseña incorrectos.');
+    if(error) pintarLogin(/confirm/i.test(error.message)?L('Primero confirma tu correo: abre el mensaje que te llegó y toca el enlace.','Please confirm your email first: open the message you received and tap the link.'):L('Correo o contraseña incorrectos.','Wrong email or password.'));
   };
   document.getElementById('crear').onclick=async()=>{
     const [email,password]=val();
-    if(!email||password.length<8) return pintarLogin('Escribe tu correo y una contraseña de al menos 8 caracteres.');
+    if(!email||password.length<8) return pintarLogin(L('Escribe tu correo y una contraseña de al menos 8 caracteres.','Enter your email and a password of at least 8 characters.'));
     const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});
     if(error) return pintarLogin(error.message);
     if(data.session) return iniciar();
-    pintarLogin('Cuenta creada. Revisa tu correo y toca el enlace de confirmación; después vuelve aquí y entra.','aviso');
+    pintarLogin(L('Cuenta creada. Revisa tu correo y toca el enlace de confirmación; después vuelve aquí y entra.','Account created. Check your email and tap the confirmation link, then come back here and sign in.'),'aviso');
   };
 }
 
@@ -231,9 +254,9 @@ function marco(contenido){
   };
   const b=(v,t,n)=>`<button data-v="${v}" class="${S.vista===v?'act':''}">${ico[v]}${t}${n?`<span class="burbuja">${n}</span>`:''}</button>`;
   return `
-  <header><h1>Panel FMP</h1><span class="quien">${esc(S.yo?.nombre||'')}</span><button id="salir">Salir</button></header>
+  <header><h1>Panel FMP</h1><span class="quien">${esc(S.yo?.nombre||'')}</span>${botonIdioma()}<button id="salir">${L('Salir','Sign out')}</button></header>
   <main>${contenido}</main>
-  <nav>${b('revisar','Revisar',porRevisar)}${b('tabla','Tabla')}${b('reportes','Reportes')}${b('recurrentes','Fijos')}${b('cancelar','Cancelar',pendCancel)}${b('ajustes','Ajustes')}</nav>`;
+  <nav>${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Tabla','Table'))}${b('reportes',L('Reportes','Reports'))}${b('recurrentes',L('Fijos','Recurring'))}${b('cancelar',L('Cancelar','To cancel'),pendCancel)}${b('ajustes',L('Ajustes','Settings'))}</nav>`;
 }
 
 function pintar(){
@@ -241,6 +264,7 @@ function pintar(){
   $app.innerHTML = marco(vistas[S.vista]());
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.vista=b.dataset.v;pintar();scrollTo(0,0);});
   document.getElementById('salir').onclick=async()=>{await sb.auth.signOut();pintarLogin();};
+  document.querySelector('header .btnIdioma').onclick=e=>cambiarIdioma(e.currentTarget.dataset.lang);
   enganchar[S.vista]?.();
 }
 
@@ -260,48 +284,49 @@ function vRevisar(){
   const total=lista.length; lista=lista.slice(0,80);
   const fb=(k,t)=>`<button data-f="${k}" class="${f===k?'act':''}">${t}</button>`;
   return `
-  <h2>Revisar movimientos</h2>
-  <div class="filtros">${fb('por_revisar','Por revisar')}${fb('sin_cat',`Sin categoría (${sinCat})`)}${fb('negocio','Negocio')}${fb('confirmadas','Confirmados')}${fb('todas','Todos')}</div>
-  <input type="text" id="buscar" placeholder="Buscar comercio…" value="${esc(S.buscar)}" style="margin-bottom:10px">
-  ${f==='por_revisar' && sugeridas && puedeEditar() ? `<div class="tarjeta fila entre"><span class="chico">${sugeridas} ya traen categoría sugerida. Revísalas y confírmalas de una vez si están bien.</span><button class="btn v mini" id="confTodas">Confirmar sugeridas</button></div>`:''}
-  ${lista.length? lista.map(tarjetaTx).join('') : '<div class="vacio">Todo al día. No hay movimientos aquí.</div>'}
-  ${total>80?`<p class="chico" style="text-align:center">Mostrando 80 de ${total}. Usa el buscador para encontrar más.</p>`:''}`;
+  <h2>${L('Revisar movimientos','Review transactions')}</h2>
+  <div class="filtros">${fb('por_revisar',L('Por revisar','To review'))}${fb('sin_cat',`${L('Sin categoría','Uncategorized')} (${sinCat})`)}${fb('negocio',L('Negocio','Business'))}${fb('confirmadas',L('Confirmados','Confirmed'))}${fb('todas',L('Todos','All'))}</div>
+  <input type="text" id="buscar" placeholder="${L('Buscar comercio…','Search merchant…')}" value="${esc(S.buscar)}" style="margin-bottom:10px">
+  ${f==='por_revisar' && sugeridas && puedeEditar() ? `<div class="tarjeta fila entre"><span class="chico">${L(`${sugeridas} ya traen categoría sugerida. Revísalas y confírmalas de una vez si están bien.`,`${sugeridas} already have a suggested category. Review them and confirm them all at once if they look right.`)}</span><button class="btn v mini" id="confTodas">${L('Confirmar sugeridas','Confirm suggested')}</button></div>`:''}
+  ${lista.length? lista.map(tarjetaTx).join('') : `<div class="vacio">${L('Todo al día. No hay movimientos aquí.','All caught up. No transactions here.')}</div>`}
+  ${total>80?`<p class="chico" style="text-align:center">${L(`Mostrando 80 de ${total}. Usa el buscador para encontrar más.`,`Showing 80 of ${total}. Use search to find more.`)}</p>`:''}`;
 }
 function tarjetaTx(t){
   const cat=catPorId(t.categoria_id), cu=S.cuentas.find(c=>c.id===t.cuenta_id);
-  const estado = t.estado==='confirmada'?'<span class="chip ok">Confirmado</span>': t.estado==='sugerida'?'<span class="chip pend">Sugerido</span>':'<span class="chip pend">Pendiente</span>';
-  const amb = cat && (['negocio','personal'].includes(cat.ambito)||cat.ambito==='ingreso') ? `<span class="chip ${t.ambito}">${t.ambito==='negocio'?'Negocio':'Personal'}</span>` : (cat?`<span class="chip">Movimiento</span>`:'');
+  const estado = `<span class="chip ${t.estado==='confirmada'?'ok':'pend'}">${estadoN(t.estado)}</span>`;
+  const amb = cat && (['negocio','personal'].includes(cat.ambito)||cat.ambito==='ingreso') ? `<span class="chip ${t.ambito}">${ambN(t.ambito)}</span>` : (cat?`<span class="chip">${L('Traspaso','Transfer')}</span>`:'');
   return `
   <div class="tarjeta" data-id="${t.id}">
-    <div class="fila entre"><strong>${esc(t.comercio||'Sin nombre')}</strong><span class="monto ${t.monto>=0?'pos':'neg'}">${dinero(t.monto)}</span></div>
-    <div class="fila entre" style="margin-top:2px"><span class="chico">${fechaCorta(t.fecha)} · ${esc(cu?.nombre||'')}</span><span>${amb} ${estado}</span></div>
+    <div class="fila entre"><strong>${esc(t.comercio||L('Sin nombre','No name'))}</strong><span class="monto ${t.monto>=0?'pos':'neg'}">${dinero(t.monto)}</span></div>
+    <div class="fila entre" style="margin-top:2px"><span class="chico">${fechaCorta(t.fecha)} · ${esc(cuentaN(cu))}</span><span>${amb} ${estado}</span></div>
     <div class="desc">${esc(t.descripcion_original)}</div>
     ${puedeEditar()?`
     <div style="margin-top:10px">${botonCat('selcat',t.id,t.categoria_id)}</div>
     <div class="btns">
-      <button class="btn p mini conf">${t.estado==='confirmada'?'Guardar cambio':'Confirmar'}</button>
-      <button class="btn s mini siempre">Siempre así</button>
-      <button class="btn s mini nota">Nota</button>
-    </div>`:`<div class="chico" style="margin-top:6px">${esc(cat?.nombre||'Sin categoría')}</div>`}
+      <button class="btn p mini conf">${t.estado==='confirmada'?L('Guardar cambio','Save change'):L('Confirmar','Confirm')}</button>
+      <button class="btn s mini siempre">${L('Siempre así','Always like this')}</button>
+      <button class="btn s mini nota">${L('Nota','Note')}</button>
+    </div>`:`<div class="chico" style="margin-top:6px">${esc(catN(cat)||L('Sin categoría','Uncategorized'))}</div>`}
     ${t.notas?`<div class="chico" style="margin-top:6px">📝 ${esc(t.notas)}</div>`:''}
-    ${t.vinculada_id?(()=>{const v=S.tx.find(x=>x.id===t.vinculada_id);const cv=v&&S.cuentas.find(c=>c.id===v.cuenta_id);return `<div class="chico" style="margin-top:6px">🔗 Emparejado con ${esc(cv?.nombre||'otra cuenta')}${v?' ('+fechaCorta(v.fecha)+')':''}: no cuenta doble</div>`;})():''}
+    ${t.vinculada_id?(()=>{const v=S.tx.find(x=>x.id===t.vinculada_id);const cv=v&&S.cuentas.find(c=>c.id===v.cuenta_id);return `<div class="chico" style="margin-top:6px">🔗 ${L('Emparejado con','Matched with')} ${esc(cuentaN(cv)||L('otra cuenta','another account'))}${v?' ('+fechaCorta(v.fecha)+')':''}: ${L('no cuenta doble','not counted twice')}</div>`;})():''}
   </div>`;
 }
 async function confirmarTx(t, catId){
   const cat=catPorId(catId);
-  if(!cat){ toast('Elige una categoría primero'); return false; }
+  if(!cat){ toast(L('Elige una categoría primero','Choose a category first')); return false; }
   const {data:{user}}=await sb.auth.getUser();
   const cambios={categoria_id:cat.id, ambito:ambitoPara(cat), tipo:tipoPara(cat,t.monto), estado:'confirmada', sugerida_por:t.sugerida_por||'manual', confirmado_por:user.id, confirmado_en:new Date().toISOString()};
   const {error}=await sb.from('transacciones').update(cambios).eq('id',t.id);
-  if(error){ toast('No se pudo guardar: '+error.message); return false; }
+  if(error){ toast(L('No se pudo guardar: ','Could not save: ')+error.message); return false; }
   Object.assign(t,cambios); return true;
 }
 const sinAcentos=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const grupoDe=c=>c.ambito==='negocio'?'neg':c.ambito==='personal'?'per':c.ambito==='transferencia'?'mov':(c.linea_schedule_c?'ingN':'ingP');
-const GRUPOS={per:['Personal','personal'],neg:['Negocio','negocio'],mov:['Entre cuentas / deudas',''],ingP:['Ingreso personal','personal'],ingN:['Ingreso del negocio (1099)','negocio']};
+const GRUPOS_T={per:[['Personal','Personal'],'personal'],neg:[['Negocio','Business'],'negocio'],mov:[['Entre cuentas / deudas','Transfers / debt'],''],ingP:[['Ingreso personal','Personal income'],'personal'],ingN:[['Ingreso del negocio (1099)','Business income (1099)'],'negocio']};
+const GRUPOS=new Proxy({},{get:(_,k)=>[GRUPOS_T[k][0][EN()?1:0],GRUPOS_T[k][1]]});
 function contenidoCat(catId){
   const c=catPorId(catId);
-  return `${c?`<span>${esc(c.nombre)} <span class="chip ${GRUPOS[grupoDe(c)][1]}">${GRUPOS[grupoDe(c)][0]}</span></span>`:'<span class="vacia">Elegir categoría…</span>'}<span>🔍</span>`;
+  return `${c?`<span>${esc(catN(c))} <span class="chip ${GRUPOS[grupoDe(c)][1]}">${GRUPOS[grupoDe(c)][0]}</span></span>`:`<span class="vacia">${L('Elegir categoría…','Choose category…')}</span>`}<span>🔍</span>`;
 }
 function botonCat(cls,id,catId){
   const c=catPorId(catId);
@@ -311,27 +336,27 @@ function elegirCategoria(actual){
   return new Promise(resolve=>{
     let filtro='', tab='todas';
     const velo=document.createElement('div'); velo.className='velo';
-    velo.innerHTML=`<div class="hojaCats"><div class="fila entre"><strong>Elegir categoría</strong><button class="btn s mini" id="pcCerrar">Cerrar</button></div>
-      <input type="text" id="pcBuscar" placeholder="Buscar… (ej. gasolina, envíos, Apple)" style="margin-top:8px" autocomplete="off">
-      <div class="filtros" style="margin:8px 0 0">${[['todas','Todas'],['per','Personal'],['neg','Negocio'],['ing','Ingresos'],['mov','Entre cuentas']].map(([k,t])=>`<button data-t="${k}" class="${k==='todas'?'act':''}">${t}</button>`).join('')}</div>
+    velo.innerHTML=`<div class="hojaCats"><div class="fila entre"><strong>${L('Elegir categoría','Choose category')}</strong><button class="btn s mini" id="pcCerrar">${L('Cerrar','Close')}</button></div>
+      <input type="text" id="pcBuscar" placeholder="${L('Buscar… (ej. gasolina, envíos, Apple)','Search… (e.g. gas, shipping, Apple)')}" style="margin-top:8px" autocomplete="off">
+      <div class="filtros" style="margin:8px 0 0">${[['todas',L('Todas','All')],['per','Personal'],['neg',L('Negocio','Business')],['ing',L('Ingresos','Income')],['mov',L('Entre cuentas','Transfers')]].map(([k,t])=>`<button data-t="${k}" class="${k==='todas'?'act':''}">${t}</button>`).join('')}</div>
       <div class="listaCats" id="pcLista"></div></div>`;
     document.body.appendChild(velo);
     const cerrar=v=>{velo.remove();resolve(v);};
     const lista=velo.querySelector('#pcLista');
     const pintarLista=()=>{
       const q=sinAcentos(filtro);
-      const cs=S.cats.filter(c=>c.activa && (!q || sinAcentos(c.nombre+' '+(c.linea_schedule_c||'')).includes(q)) &&
+      const cs=S.cats.filter(c=>c.activa && (!q || sinAcentos(c.nombre+' '+(c.nombre_en||'')+' '+(c.linea_schedule_c||'')+' '+(c.linea_en||'')).includes(q)) &&
         (tab==='todas' || (tab==='ing'?['ingP','ingN'].includes(grupoDe(c)):grupoDe(c)===tab)));
       const orden=['per','neg','ingP','ingN','mov'];
       lista.innerHTML = cs.length ? orden.map(g=>{const xs=cs.filter(c=>grupoDe(c)===g); if(!xs.length) return '';
-        return `<div class="grupoCat">${GRUPOS[g][0]}</div>`+xs.map(c=>`<button class="opCat ${c.id==actual?'act':''}" data-c="${c.id}"><span>${esc(c.nombre)}${c.linea_schedule_c&&g==='neg'?`<small>${esc(c.linea_schedule_c)}</small>`:''}</span><span class="chip ${GRUPOS[g][1]}">${GRUPOS[g][0].split(' ')[0]}</span></button>`).join('');}).join('')
-        : `<div class="vacio">No hay ninguna categoría con "${esc(filtro)}".</div>`;
-      if(filtro.trim().length>=3 && ['dueno','admin','negocio'].includes(S.rol)) lista.innerHTML+=`<div class="tarjeta" style="margin-top:10px;box-shadow:none;border:1px dashed var(--gris3)"><div class="chico">¿No está la que buscas? Créala:</div><div class="btns"><button class="btn s mini" id="pcNuevaP">"${esc(filtro.trim())}" en Personal</button><button class="btn s mini" id="pcNuevaN">"${esc(filtro.trim())}" en Negocio</button></div></div>`;
+        return `<div class="grupoCat">${GRUPOS[g][0]}</div>`+xs.map(c=>`<button class="opCat ${c.id==actual?'act':''}" data-c="${c.id}"><span>${esc(catN(c))}${c.linea_schedule_c&&g==='neg'?`<small>${esc(lineaN(c))}</small>`:''}</span><span class="chip ${GRUPOS[g][1]}">${GRUPOS[g][0].split(' ')[0]}</span></button>`).join('');}).join('')
+        : `<div class="vacio">${L('No hay ninguna categoría con','No category matches')} "${esc(filtro)}".</div>`;
+      if(filtro.trim().length>=3 && ['dueno','admin','negocio'].includes(S.rol)) lista.innerHTML+=`<div class="tarjeta" style="margin-top:10px;box-shadow:none;border:1px dashed var(--gris3)"><div class="chico">${L('¿No está la que buscas? Créala:','Not here? Create it:')}</div><div class="btns"><button class="btn s mini" id="pcNuevaP">"${esc(filtro.trim())}" ${L('en Personal','in Personal')}</button><button class="btn s mini" id="pcNuevaN">"${esc(filtro.trim())}" ${L('en Negocio','in Business')}</button></div></div>`;
       lista.querySelectorAll('.opCat').forEach(b=>b.onclick=()=>cerrar(+b.dataset.c));
       const crear=async(ambito)=>{
-        const {data,error}=await sb.from('categorias').insert({nombre:filtro.trim(),ambito,personalizada:true,orden:99,linea_schedule_c:ambito==='negocio'?'Línea 27a – Otros gastos':null}).select().single();
+        const {data,error}=await sb.from('categorias').insert({nombre:filtro.trim(),nombre_en:filtro.trim(),ambito,personalizada:true,orden:99,linea_schedule_c:ambito==='negocio'?'Línea 27a – Otros gastos':null,linea_en:ambito==='negocio'?'Line 27a – Other expenses':null}).select().single();
         if(error) return toast('Error: '+error.message);
-        S.cats.push(data); toast('Categoría creada'); cerrar(data.id);
+        S.cats.push(data); toast(L('Categoría creada','Category created')); cerrar(data.id);
       };
       lista.querySelector('#pcNuevaP')?.addEventListener('click',()=>crear('personal'));
       lista.querySelector('#pcNuevaN')?.addEventListener('click',()=>crear('negocio'));
@@ -347,8 +372,8 @@ function elegirCategoria(actual){
 }
 async function cambiarCategoria(id, catId){
   const t=S.tx.find(x=>x.id==id); if(!t) return;
-  if(!catId){ toast('Elige una categoría'); return; }
-  if(await confirmarTx(t,+catId)) toast('Guardado → '+(catPorId(+catId)?.nombre||''));
+  if(!catId){ toast(L('Elige una categoría','Choose a category')); return; }
+  if(await confirmarTx(t,+catId)) toast(L('Guardado → ','Saved → ')+catN(catPorId(+catId)));
 }
 const enganchar={};
 enganchar.revisar=()=>{
@@ -358,31 +383,31 @@ enganchar.revisar=()=>{
   const ct=document.getElementById('confTodas');
   if(ct) ct.onclick=async()=>{
     const sug=S.tx.filter(t=>t.estado==='sugerida' && t.categoria_id);
-    if(!confirm(`¿Confirmar las ${sug.length} sugerencias tal como están?`)) return;
+    if(!confirm(L(`¿Confirmar las ${sug.length} sugerencias tal como están?`,`Confirm all ${sug.length} suggestions as they are?`))) return;
     const {data:{user}}=await sb.auth.getUser();
     const {error}=await sb.from('transacciones').update({estado:'confirmada',confirmado_por:user.id,confirmado_en:new Date().toISOString()}).eq('estado','sugerida').not('categoria_id','is',null);
     if(error) return toast('Error: '+error.message);
-    sug.forEach(t=>t.estado='confirmada'); toast(`${sug.length} movimientos confirmados`); pintar();
+    sug.forEach(t=>t.estado='confirmada'); toast(L(`${sug.length} movimientos confirmados`,`${sug.length} transactions confirmed`)); pintar();
   };
   document.querySelectorAll('.tarjeta[data-id]').forEach(el=>{
     const t=S.tx.find(x=>x.id==el.dataset.id); if(!t) return;
     const sel=el.querySelector('.selcat');
     sel?.addEventListener('click',async()=>{ const c=await elegirCategoria(+sel.dataset.cat); if(!c) return; sel.dataset.cat=c; sel.innerHTML=contenidoCat(c); });
-    el.querySelector('.conf')?.addEventListener('click',async()=>{ if(await confirmarTx(t,+el.querySelector('.selcat').dataset.cat)){ toast('Guardado'); pintar(); }});
+    el.querySelector('.conf')?.addEventListener('click',async()=>{ if(await confirmarTx(t,+el.querySelector('.selcat').dataset.cat)){ toast(L('Guardado','Saved')); pintar(); }});
     el.querySelector('.siempre')?.addEventListener('click',async()=>{
-      const cat=catPorId(+el.querySelector('.selcat').dataset.cat); if(!cat) return toast('Elige una categoría primero');
-      const patron=prompt('Cada movimiento que contenga este texto se clasificará igual. Puedes ajustarlo:', adivinarPatron(t.descripcion_original));
+      const cat=catPorId(+el.querySelector('.selcat').dataset.cat); if(!cat) return toast(L('Elige una categoría primero','Choose a category first'));
+      const patron=prompt(L('Cada movimiento que contenga este texto se clasificará igual. Puedes ajustarlo:','Every transaction containing this text will be categorized the same way. You can adjust it:'), adivinarPatron(t.descripcion_original));
       if(!patron) return;
-      const nombre=prompt('¿Cómo quieres que se llame este comercio?', t.comercio && !t.comercio.startsWith('PURCHASE')?t.comercio:patron) || patron;
+      const nombre=prompt(L('¿Cómo quieres que se llame este comercio?','What should this merchant be called?'), t.comercio && !t.comercio.startsWith('PURCHASE')?t.comercio:patron) || patron;
       const {error}=await sb.from('reglas').upsert({patron:patron.trim(), comercio:nombre, tipo:tipoPara(cat,t.monto), ambito:ambitoPara(cat), categoria_id:cat.id, direccion:t.monto>=0?'entra':'sale', creada_por:'manual'},{onConflict:'patron'});
-      if(error) return toast('No se pudo crear la regla: '+error.message);
+      if(error) return toast(L('No se pudo crear la regla: ','Could not create the rule: ')+error.message);
       await sb.from('transacciones').update({comercio:nombre}).eq('id',t.id);
       await confirmarTx(t,cat.id);
       if(['dueno','admin'].includes(S.rol)) await sb.rpc('aplicar_reglas');
-      await cargarTodo(); toast('Regla guardada. Los parecidos ya quedaron sugeridos.'); pintar();
+      await cargarTodo(); toast(L('Regla guardada. Los parecidos ya quedaron sugeridos.','Rule saved. Similar transactions are now suggested.')); pintar();
     });
     el.querySelector('.nota')?.addEventListener('click',async()=>{
-      const n=prompt('Nota para este movimiento:', t.notas||''); if(n===null) return;
+      const n=prompt(L('Nota para este movimiento:','Note for this transaction:'), t.notas||''); if(n===null) return;
       const {error}=await sb.from('transacciones').update({notas:n}).eq('id',t.id);
       if(error) return toast('Error: '+error.message); t.notas=n; pintar();
     });
@@ -413,8 +438,8 @@ function enPeriodo(t){
 }
 function nombrePeriodo(){
   if(S.modo==='mes') return nombreMes(S.mes);
-  if(S.modo==='anio') return 'Año '+S.anio;
-  const f=x=>x.split('-').reverse().join('/'); return `${f(S.desde)} al ${f(S.hasta)}`;
+  if(S.modo==='anio') return L('Año ','Year ')+S.anio;
+  return `${fechaLarga(S.desde)} ${L('al','to')} ${fechaLarga(S.hasta)}`;
 }
 function vReportes(){
   const meses=[...new Set(S.tx.map(t=>t.fecha.slice(0,7)))].sort().reverse();
@@ -425,65 +450,65 @@ function vReportes(){
   const max=cats[0]?.[1]||1;
   const anio=S.modo==='anio'?S.anio:(S.modo==='mes'?S.mes.slice(0,4):S.hasta.slice(0,4));
   const negAnio=S.tx.filter(t=>t.fecha.startsWith(anio) && t.ambito==='negocio' && t.monto<0 && t.tipo!=='transferencia');
-  const sch={}; for(const t of negAnio){ const c=catPorId(t.categoria_id); const k=c?.linea_schedule_c||'Sin categoría'; sch[k]=sch[k]||{total:0,cats:new Set()}; sch[k].total+=-t.monto*((c?.deducible_pct??100)/100); if(c) sch[k].cats.add(c.nombre); }
+  const sch={}; for(const t of negAnio){ const c=catPorId(t.categoria_id); const k=c?lineaN(c)||L('Otros','Other'):L('Sin categoría','Uncategorized'); sch[k]=sch[k]||{total:0,cats:new Set()}; sch[k].total+=-t.monto*((c?.deducible_pct??100)/100); if(c) sch[k].cats.add(catN(c)); }
   const ingNegAnio=S.tx.filter(t=>t.fecha.startsWith(anio) && t.ambito==='negocio' && t.monto>0 && t.tipo==='ingreso');
-  const porPlat={}; for(const t of ingNegAnio){ const c=catPorId(t.categoria_id); const k=c?.nombre||'Sin categoría'; porPlat[k]=(porPlat[k]||0)+(+t.monto); }
+  const porPlat={}; for(const t of ingNegAnio){ const c=catPorId(t.categoria_id); const k=c?catN(c):L('Sin categoría','Uncategorized'); porPlat[k]=(porPlat[k]||0)+(+t.monto); }
   const brutoNeg=Object.values(porPlat).reduce((a,b)=>a+b,0);
   const deudasMes=delMes.filter(t=>t.tipo==='pago_deuda'); const porDeuda={};
   for(const t of deudasMes){ porDeuda[t.comercio]=(porDeuda[t.comercio]||0)+(-t.monto); }
   const recMes=S.rec.filter(x=>x.decision!=='cancelada').reduce((s,x)=>s+(+x.monto_tipico||0),0);
   return `
-  <div class="solo-print"><h2 style="margin:0">Panel FMP – Reporte financiero</h2><p class="chico">${esc(nombrePeriodo())} · impreso el ${new Date().toLocaleDateString('es-MX')}</p></div>
-  <h2 class="noprint">Reportes</h2>
+  <div class="solo-print"><h2 style="margin:0">${L('Panel FMP – Reporte financiero','FMP Panel – Financial report')}</h2><p class="chico">Flat Metal Patterns LLC · ${esc(S.yo?.nombre||'')}<br>${esc(nombrePeriodo())} · ${L('impreso el','printed on')} ${new Date().toLocaleDateString(loc())}</p></div>
+  <h2 class="noprint">${L('Reportes','Reports')}</h2>
   <div class="noprint">
-    <div class="filtros">${[['mes','Por mes'],['anio','Por año'],['rango','Fechas a elegir']].map(([k,t])=>`<button data-m="${k}" class="${S.modo===k?'act':''}">${t}</button>`).join('')}</div>
+    <div class="filtros">${[['mes',L('Por mes','Monthly')],['anio',L('Por año','Yearly')],['rango',L('Fechas a elegir','Custom dates')]].map(([k,t])=>`<button data-m="${k}" class="${S.modo===k?'act':''}">${t}</button>`).join('')}</div>
     ${S.modo==='mes'?`<select id="selmes" style="margin-bottom:10px">${meses.map(m=>`<option value="${m}" ${m===S.mes?'selected':''}>${nombreMes(m)}</option>`).join('')}</select>`:''}
     ${S.modo==='anio'?`<select id="selanio" style="margin-bottom:10px">${anios.map(a=>`<option ${a===S.anio?'selected':''}>${a}</option>`).join('')}</select>`:''}
-    ${S.modo==='rango'?`<div class="periodo"><div><label class="l">Desde</label><input type="date" id="desde" value="${S.desde}" style="width:100%;padding:9px;border:1px solid var(--gris3);border-radius:10px"></div><div><label class="l">Hasta</label><input type="date" id="hasta" value="${S.hasta}" style="width:100%;padding:9px;border:1px solid var(--gris3);border-radius:10px"></div></div>`:''}
-    <div class="btns" style="margin:0 0 12px"><button class="btn s mini" id="impRep">🖨️ Imprimir reporte</button><button class="btn s mini" id="impLista">🖨️ Imprimir con movimientos</button></div>
+    ${S.modo==='rango'?`<div class="periodo"><div><label class="l">${L('Desde','From')}</label><input type="date" id="desde" value="${S.desde}" style="width:100%;padding:9px;border:1px solid var(--gris3);border-radius:10px"></div><div><label class="l">${L('Hasta','To')}</label><input type="date" id="hasta" value="${S.hasta}" style="width:100%;padding:9px;border:1px solid var(--gris3);border-radius:10px"></div></div>`:''}
+    <div class="btns" style="margin:0 0 12px"><button class="btn s mini" id="impRep">🖨️ ${L('Imprimir reporte','Print report')}</button><button class="btn s mini" id="impLista">🖨️ ${L('Imprimir con movimientos','Print with transactions')}</button></div>
   </div>
   <div class="kpis">
-    <div class="kpi"><div class="l">Entró</div><div class="v pos">${dinero(r.entro)}</div></div>
-    <div class="kpi"><div class="l">Gastos</div><div class="v">${dinero(r.gastos)}</div></div>
-    <div class="kpi"><div class="l">Pagos a deudas</div><div class="v">${dinero(r.deudas)}</div></div>
-    <div class="kpi destacado"><div class="l">Se quedó contigo</div><div class="v">${dinero(r.quedo)}</div></div>
+    <div class="kpi"><div class="l">${L('Entró','Money in')}</div><div class="v pos">${dinero(r.entro)}</div></div>
+    <div class="kpi"><div class="l">${L('Gastos','Expenses')}</div><div class="v">${dinero(r.gastos)}</div></div>
+    <div class="kpi"><div class="l">${L('Pagos a deudas','Debt payments')}</div><div class="v">${dinero(r.deudas)}</div></div>
+    <div class="kpi destacado"><div class="l">${L('Se quedó contigo','Money kept')}</div><div class="v">${dinero(r.quedo)}</div></div>
   </div>
   <div class="tarjeta">
-    <h3>¿De dónde vino el dinero?</h3>
-    ${Object.keys(r.porIng).length?Object.entries(r.porIng).sort((a,b)=>b[1]-a[1]).map(([id,v])=>{const c=catPorId(+id);const tag=!c?'<span class="chip pend">Sin categoría</span>':/W-2/.test(c.nombre)?'<span class="chip personal">W-2</span>':c.linea_schedule_c?'<span class="chip negocio">1099 · Negocio</span>':'<span class="chip">Otro</span>';return `<div class="lineacat"><div class="fila entre"><span>${esc(c?.nombre||'Sin categoría')} ${tag}</span><span class="monto pos">${dinero(v)}</span></div><div class="barra" style="background:var(--gris1)"><i style="width:${v/r.entro*100}%;background:var(--verde)"></i></div></div>`;}).join(''):'<div class="chico">No entró dinero en este periodo.</div>'}
+    <h3>${L('¿De dónde vino el dinero?','Where did the money come from?')}</h3>
+    ${Object.keys(r.porIng).length?Object.entries(r.porIng).sort((a,b)=>b[1]-a[1]).map(([id,v])=>{const c=catPorId(+id);const tag=!c?`<span class="chip pend">${L('Sin categoría','Uncategorized')}</span>`:/W-2/.test(c.nombre)?'<span class="chip personal">W-2</span>':c.linea_schedule_c?`<span class="chip negocio">1099 · ${L('Negocio','Business')}</span>`:`<span class="chip">${L('Otro','Other')}</span>`;return `<div class="lineacat"><div class="fila entre"><span>${esc(c?catN(c):L('Sin categoría','Uncategorized'))} ${tag}</span><span class="monto pos">${dinero(v)}</span></div><div class="barra" style="background:var(--gris1)"><i style="width:${v/r.entro*100}%;background:var(--verde)"></i></div></div>`;}).join(''):`<div class="chico">${L('No entró dinero en este periodo.','No money came in during this period.')}</div>`}
   </div>
   <div class="tarjeta">
-    <h3>Personal vs negocio</h3>
+    <h3>${L('Personal vs negocio','Personal vs business')}</h3>
     <div class="lineacat"><div class="fila entre"><span>Personal</span><span class="monto">${dinero(r.per)}</span></div><div class="barra"><i style="width:${r.gastos?r.per/r.gastos*100:0}%"></i></div></div>
-    <div class="lineacat"><div class="fila entre"><span>Negocio (FMP)</span><span class="monto">${dinero(r.neg)}</span></div><div class="barra az"><i style="width:${r.gastos?r.neg/r.gastos*100:0}%"></i></div></div>
+    <div class="lineacat"><div class="fila entre"><span>${L('Negocio (FMP)','Business (FMP)')}</span><span class="monto">${dinero(r.neg)}</span></div><div class="barra az"><i style="width:${r.gastos?r.neg/r.gastos*100:0}%"></i></div></div>
   </div>
   <div class="tarjeta">
-    <h3>¿A dónde se fue el dinero? · ${esc(nombrePeriodo())}</h3>
-    <p class="chico noprint" style="margin-top:-6px">Toca una categoría para ver y corregir sus movimientos.</p>
+    <h3>${L('¿A dónde se fue el dinero?','Where did the money go?')} · ${esc(nombrePeriodo())}</h3>
+    <p class="chico noprint" style="margin-top:-6px">${L('Toca una categoría para ver y corregir sus movimientos.','Tap a category to see and fix its transactions.')}</p>
     ${cats.length?cats.map(([id,v])=>{const c=catPorId(+id);const ab=S.abierta==id;
       const items=ab?delMes.filter(t=>(t.categoria_id||0)==id && t.monto<0 && !['transferencia','pago_deuda','ingreso','reembolso'].includes(t.tipo)).sort((a,b)=>a.monto-b.monto):[];
-      return `<div class="lineacat clic" data-cat="${id}"><div class="fila entre"><span>${ab?'▾':'▸'} ${esc(c?.nombre||'Sin categoría')}</span><span class="monto">${dinero(v)}</span></div><div class="barra ${c?.ambito==='negocio'?'az':''}"><i style="width:${v/max*100}%"></i></div></div>
-      ${ab?`<div class="desglose noprint">${items.map(t=>`<div class="it"><div class="fila entre"><span><strong>${esc(t.comercio||'')}</strong> <span class="chico">${fechaCorta(t.fecha)}</span></span><span class="monto">${dinero(t.monto)}</span></div>${puedeEditar()?`<div style="margin-top:4px">${botonCat('cambiaCat',t.id,t.categoria_id)}</div>`:''}</div>`).join('')}<div class="btns" style="margin-top:6px"><button class="btn s mini verHoja" data-cat="${id}">Ver en la tabla</button></div></div>`:''}`;}).join(''):'<div class="vacio">Sin gastos en este periodo.</div>'}
+      return `<div class="lineacat clic" data-cat="${id}"><div class="fila entre"><span>${ab?'▾':'▸'} ${esc(c?catN(c):L('Sin categoría','Uncategorized'))}</span><span class="monto">${dinero(v)}</span></div><div class="barra ${c?.ambito==='negocio'?'az':''}"><i style="width:${v/max*100}%"></i></div></div>
+      ${ab?`<div class="desglose noprint">${items.map(t=>`<div class="it"><div class="fila entre"><span><strong>${esc(t.comercio||'')}</strong> <span class="chico">${fechaCorta(t.fecha)}</span></span><span class="monto">${dinero(t.monto)}</span></div>${puedeEditar()?`<div style="margin-top:4px">${botonCat('cambiaCat',t.id,t.categoria_id)}</div>`:''}</div>`).join('')}<div class="btns" style="margin-top:6px"><button class="btn s mini verHoja" data-cat="${id}">${L('Ver en la tabla','View in table')}</button></div></div>`:''}`;}).join(''):`<div class="vacio">${L('Sin gastos en este periodo.','No expenses in this period.')}</div>`}
   </div>
   <div class="tarjeta">
-    <h3>Pagos a tarjetas y préstamos</h3>
-    ${Object.keys(porDeuda).length?`<table>${Object.entries(porDeuda).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${dinero(v)}</td></tr>`).join('')}</table>`:'<div class="chico">Sin pagos en este periodo.</div>'}
-    <p class="chico" style="margin-bottom:0">Intereses cobrados en el periodo: <strong>${dinero(r.intereses)}</strong>. Cuando conectemos las tarjetas, aquí verás cuánto de cada pago se fue a intereses y cuánto bajó tu deuda.</p>
+    <h3>${L('Pagos a tarjetas y préstamos','Credit card & loan payments')}</h3>
+    ${Object.keys(porDeuda).length?`<table>${Object.entries(porDeuda).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${dinero(v)}</td></tr>`).join('')}</table>`:`<div class="chico">${L('Sin pagos en este periodo.','No payments in this period.')}</div>`}
+    <p class="chico" style="margin-bottom:0">${L('Intereses cobrados en el periodo:','Interest charged in this period:')} <strong>${dinero(r.intereses)}</strong>.</p>
   </div>
   <div class="tarjeta">
-    <h3>Cobros fijos activos</h3>
-    <div class="fila entre"><span>${S.rec.filter(x=>x.decision!=='cancelada').length} cobros que se repiten</span><span class="monto">≈ ${dinero(recMes)} / mes</span></div>
+    <h3>${L('Cobros fijos activos','Active recurring charges')}</h3>
+    <div class="fila entre"><span>${S.rec.filter(x=>x.decision!=='cancelada').length} ${L('cobros que se repiten','recurring charges')}</span><span class="monto">≈ ${dinero(recMes)} / ${L('mes','month')}</span></div>
   </div>
   <div class="tarjeta">
-    <h3>Negocio ${anio} para taxes (Schedule C)</h3>
-    <table><tr><th>Línea 1 – Ingresos brutos</th><th class="r">${dinero(brutoNeg)}</th></tr>${Object.entries(porPlat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td class="chico" style="padding-left:14px">${esc(k)}</td><td class="r chico">${dinero(v)}</td></tr>`).join('')}</table>
+    <h3>${L(`Negocio ${anio} para taxes (Schedule C)`,`Business ${anio} for taxes (Schedule C)`)}</h3>
+    <table><tr><th>${L('Línea 1 – Ingresos brutos','Line 1 – Gross receipts')}</th><th class="r">${dinero(brutoNeg)}</th></tr>${Object.entries(porPlat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td class="chico" style="padding-left:14px">${esc(k)}</td><td class="r chico">${dinero(v)}</td></tr>`).join('')}</table>
     <div style="height:10px"></div>
-    ${Object.keys(sch).length?`<table><tr><th>Gastos por línea</th><th class="r">Total</th></tr>${Object.entries(sch).sort().map(([k,v])=>`<tr><td>${esc(k)}<div class="chico">${esc([...v.cats].join(', '))}</div></td><td class="r">${dinero(v.total)}</td></tr>`).join('')}<tr><th>Total deducible</th><th class="r">${dinero(Object.values(sch).reduce((s,v)=>s+v.total,0))}</th></tr></table>`:'<div class="chico">Aún no hay gastos del negocio este año.</div>'}
-    <div class="fila entre" style="margin-top:10px;padding-top:8px;border-top:2px solid var(--gris9)"><strong>Ganancia neta del negocio</strong><strong class="monto">${dinero(brutoNeg-Object.values(sch).reduce((s,v)=>s+v.total,0))}</strong></div>
-    <p class="chico">Las comidas de negocio cuentan al 50%. Confirma con tu contador antes de declarar.</p>
-    <button class="btn s mini noprint" id="csv">Descargar movimientos del periodo (CSV)</button>
+    ${Object.keys(sch).length?`<table><tr><th>${L('Gastos por línea','Expenses by line')}</th><th class="r">Total</th></tr>${Object.entries(sch).sort().map(([k,v])=>`<tr><td>${esc(k)}<div class="chico">${esc([...v.cats].join(', '))}</div></td><td class="r">${dinero(v.total)}</td></tr>`).join('')}<tr><th>${L('Total deducible','Total deductible')}</th><th class="r">${dinero(Object.values(sch).reduce((s,v)=>s+v.total,0))}</th></tr></table>`:`<div class="chico">${L('Aún no hay gastos del negocio este año.','No business expenses this year yet.')}</div>`}
+    <div class="fila entre" style="margin-top:10px;padding-top:8px;border-top:2px solid var(--gris9)"><strong>${L('Ganancia neta del negocio','Net business profit')}</strong><strong class="monto">${dinero(brutoNeg-Object.values(sch).reduce((s,v)=>s+v.total,0))}</strong></div>
+    <p class="chico">${L('Las comidas de negocio cuentan al 50%. Confirma con tu contador antes de declarar.','Business meals count at 50%. Confirm with your accountant before filing.')}</p>
+    <button class="btn s mini noprint" id="csv">${L('Descargar movimientos del periodo (Excel)','Download period transactions (Excel)')}</button>
   </div>
-  ${S.imprimirLista?`<div class="tarjeta"><h3>Movimientos · ${esc(nombrePeriodo())}</h3><table class="lista"><tr><th>Fecha</th><th>Comercio</th><th>Categoría</th><th class="r">Monto</th></tr>${[...delMes].sort((a,b)=>a.fecha.localeCompare(b.fecha)).map(t=>`<tr><td>${fechaCorta(t.fecha)}</td><td>${esc(t.comercio||'')}${t.ambito==='negocio'?' <b>(N)</b>':''}</td><td>${esc(catPorId(t.categoria_id)?.nombre||'Sin categoría')}</td><td class="r">${dinero(t.monto)}</td></tr>`).join('')}</table><p class="chico">(N) = gasto del negocio</p></div>`:''}`;
+  ${S.imprimirLista?`<div class="tarjeta"><h3>${L('Movimientos','Transactions')} · ${esc(nombrePeriodo())}</h3><table class="lista"><tr><th>${L('Fecha','Date')}</th><th>${L('Comercio','Merchant')}</th><th>${L('Categoría','Category')}</th><th class="r">${L('Monto','Amount')}</th></tr>${[...delMes].sort((a,b)=>a.fecha.localeCompare(b.fecha)).map(t=>`<tr><td>${fechaLarga(t.fecha)}</td><td>${esc(t.comercio||'')}${t.ambito==='negocio'?` <b>(${L('N','B')})</b>`:''}</td><td>${esc(catN(catPorId(t.categoria_id))||L('Sin categoría','Uncategorized'))}</td><td class="r">${dinero(t.monto)}</td></tr>`).join('')}</table><p class="chico">${L('(N) = gasto del negocio','(B) = business transaction')}</p></div>`:''}`;
 }
 enganchar.reportes=()=>{
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{S.modo=b.dataset.m;pintar();});
@@ -501,15 +526,18 @@ enganchar.reportes=()=>{
   document.getElementById('impLista').onclick=()=>{S.imprimirLista=true;pintar();setTimeout(()=>{window.print();S.imprimirLista=false;pintar();},100);};
   document.getElementById('csv').onclick=()=>{
     const anio=nombrePeriodo().replace(/[^\w]+/g,'-');
-    const filas=[['Fecha','Cuenta','Comercio','Descripción','Monto','Tipo','Ámbito','Categoría','Línea Schedule C','Estado','Nota']];
-    for(const t of S.tx.filter(enPeriodo).sort((a,b)=>a.fecha.localeCompare(b.fecha))){
-      const c=catPorId(t.categoria_id), cu=S.cuentas.find(x=>x.id===t.cuenta_id);
-      filas.push([t.fecha,cu?.nombre||'',t.comercio||'',t.descripcion_original,t.monto,t.tipo,t.ambito,c?.nombre||'',c?.linea_schedule_c||'',t.estado,t.notas||'']);
-    }
-    const csv=filas.map(f=>f.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
-    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'})); a.download=`movimientos-${anio}.csv`; a.click();
+    descargarCSV(S.tx.filter(enPeriodo).sort((a,b)=>a.fecha.localeCompare(b.fecha)), `${L('movimientos','transactions')}-${anio}.csv`);
   };
 };
+
+// Excel/CSV en el idioma elegido
+function descargarCSV(lista, nombreArchivo){
+  const filas=[[L('Fecha','Date'),L('Cuenta','Account'),L('Comercio','Merchant'),L('Descripción del banco','Bank description'),L('Monto','Amount'),L('Tipo','Type'),L('Personal/Negocio','Personal/Business'),L('Categoría','Category'),L('Línea Schedule C','Schedule C line'),L('Estado','Status'),L('Nota','Note')]];
+  for(const t of lista){ const c=catPorId(t.categoria_id), cu=S.cuentas.find(x=>x.id===t.cuenta_id);
+    filas.push([fechaLarga(t.fecha),cuentaN(cu),t.comercio||'',t.descripcion_original,t.monto,tipoN(t.tipo),ambN(t.ambito),catN(c),lineaN(c),estadoN(t.estado),t.notas||'']); }
+  const csv=filas.map(f=>f.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'})); a.download=nombreArchivo; a.click();
+}
 
 // ----- Tabla tipo Excel -----
 function filtrarHoja(){
@@ -530,7 +558,7 @@ function filtrarHoja(){
   xs.sort((a,b)=>{
     let A=a[col],B=b[col];
     if(col==='monto'){A=+A;B=+B;}
-    if(col==='categoria'){A=catPorId(a.categoria_id)?.nombre||'';B=catPorId(b.categoria_id)?.nombre||'';}
+    if(col==='categoria'){A=catN(catPorId(a.categoria_id));B=catN(catPorId(b.categoria_id));}
     return (A>B?1:A<B?-1:0)*dir;
   });
   return xs;
@@ -539,33 +567,33 @@ function vTabla(){
   const f=S.tf, xs=filtrarHoja(), vis=xs.slice(0,300);
   const total=xs.reduce((s,t)=>s+(+t.monto),0), salidas=xs.filter(t=>t.monto<0).reduce((s,t)=>s-t.monto,0);
   const flecha=c=>S.orden.col===c?(S.orden.dir>0?' ▲':' ▼'):'';
-  const catOpts=`<option value="">Todas las categorías</option><option value="0" ${f.cat==='0'?'selected':''}>Sin categoría</option>`+opcionesCategoria(+f.cat).replace('<option value="">— Elegir categoría —</option>','');
+  const catOpts=`<option value="">${L('Todas las categorías','All categories')}</option><option value="0" ${f.cat==='0'?'selected':''}>${L('Sin categoría','Uncategorized')}</option>`+opcionesCategoria(+f.cat).replace(/^<option value="">[^<]*<\/option>/,'');
   return `
-  <h2>Movimientos</h2>
+  <h2>${L('Movimientos','Transactions')}</h2>
   <div class="filtrosHoja">
-    <input type="date" id="fDesde" value="${f.desde}" title="Desde">
-    <input type="date" id="fHasta" value="${f.hasta}" title="Hasta">
-    <select id="fCuenta"><option value="">Todas las cuentas</option>${S.cuentas.map(c=>`<option value="${c.id}" ${f.cuenta==c.id?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select>
-    <select id="fAmb"><option value="">Personal y negocio</option><option value="personal" ${f.ambito==='personal'?'selected':''}>Solo personal</option><option value="negocio" ${f.ambito==='negocio'?'selected':''}>Solo negocio</option></select>
+    <input type="date" id="fDesde" value="${f.desde}" title="${L('Desde','From')}">
+    <input type="date" id="fHasta" value="${f.hasta}" title="${L('Hasta','To')}">
+    <select id="fCuenta"><option value="">${L('Todas las cuentas','All accounts')}</option>${S.cuentas.map(c=>`<option value="${c.id}" ${f.cuenta==c.id?'selected':''}>${esc(cuentaN(c))}</option>`).join('')}</select>
+    <select id="fAmb"><option value="">${L('Personal y negocio','Personal & business')}</option><option value="personal" ${f.ambito==='personal'?'selected':''}>${L('Solo personal','Personal only')}</option><option value="negocio" ${f.ambito==='negocio'?'selected':''}>${L('Solo negocio','Business only')}</option></select>
     <select id="fCat" style="grid-column:span 2">${catOpts}</select>
-    <select id="fEst"><option value="">Todos</option><option value="revisar" ${f.estado==='revisar'?'selected':''}>Por revisar</option><option value="confirmada" ${f.estado==='confirmada'?'selected':''}>Confirmados</option></select>
-    <input type="text" id="fQ" placeholder="Buscar…" value="${esc(f.q)}">
+    <select id="fEst"><option value="">${L('Todos','All')}</option><option value="revisar" ${f.estado==='revisar'?'selected':''}>${L('Por revisar','To review')}</option><option value="confirmada" ${f.estado==='confirmada'?'selected':''}>${L('Confirmados','Confirmed')}</option></select>
+    <input type="text" id="fQ" placeholder="${L('Buscar…','Search…')}" value="${esc(f.q)}">
   </div>
-  <div class="fila entre" style="margin:0 2px 8px"><span class="chico">${xs.length} movimientos · salidas ${dinero(salidas)} · neto ${dinero(total)}</span>
-    <span><button class="btn s mini" id="limpiar">Quitar filtros</button> <button class="btn s mini" id="excel">⬇ Excel</button></span></div>
-  ${puedeEditar()&&S.sel.size?`<div class="tarjeta fila" style="flex-wrap:wrap"><strong>${S.sel.size} seleccionados →</strong><button class="btn p mini" id="masiva">Elegir categoría y cambiar todos</button><button class="btn s mini" id="desel">Cancelar</button></div>`:''}
+  <div class="fila entre" style="margin:0 2px 8px"><span class="chico">${xs.length} ${L('movimientos','transactions')} · ${L('salidas','money out')} ${dinero(salidas)} · ${L('neto','net')} ${dinero(total)}</span>
+    <span><button class="btn s mini" id="limpiar">${L('Quitar filtros','Clear filters')}</button> <button class="btn s mini" id="excel">⬇ Excel</button></span></div>
+  ${puedeEditar()&&S.sel.size?`<div class="tarjeta fila" style="flex-wrap:wrap"><strong>${S.sel.size} ${L('seleccionados','selected')} →</strong><button class="btn p mini" id="masiva">${L('Elegir categoría y cambiar todos','Choose category and change all')}</button><button class="btn s mini" id="desel">${L('Cancelar','Cancel')}</button></div>`:''}
   <div class="hoja"><table>
-    <tr>${puedeEditar()?'<th><input type="checkbox" id="todos"></th>':''}<th data-o="fecha">Fecha${flecha('fecha')}</th><th data-o="comercio">Comercio${flecha('comercio')}</th><th data-o="monto" class="r">Monto${flecha('monto')}</th><th data-o="categoria">Categoría${flecha('categoria')}</th><th>Tipo</th></tr>
+    <tr>${puedeEditar()?'<th><input type="checkbox" id="todos"></th>':''}<th data-o="fecha">${L('Fecha','Date')}${flecha('fecha')}</th><th data-o="comercio">${L('Comercio','Merchant')}${flecha('comercio')}</th><th data-o="monto" class="r">${L('Monto','Amount')}${flecha('monto')}</th><th data-o="categoria">${L('Categoría','Category')}${flecha('categoria')}</th><th>${L('Tipo','Type')}</th></tr>
     ${vis.map(t=>{const cu=S.cuentas.find(c=>c.id===t.cuenta_id);return `<tr class="${S.sel.has(t.id)?'marcada':''}">
       ${puedeEditar()?`<td><input type="checkbox" class="selx" data-id="${t.id}" ${S.sel.has(t.id)?'checked':''}></td>`:''}
       <td style="white-space:nowrap">${fechaCorta(t.fecha)}<div class="chico" style="white-space:nowrap">${esc(cu?.ultimos4?'…'+cu.ultimos4:'')}</div></td>
-      <td><strong>${esc(t.comercio||'')}</strong>${t.vinculada_id?' <span title="Emparejado: no cuenta doble">🔗</span>':''}<div class="desc">${esc(t.descripcion_original)}</div>${t.notas?`<div class="chico">📝 ${esc(t.notas)}</div>`:''}</td>
+      <td><strong>${esc(t.comercio||'')}</strong>${t.vinculada_id?` <span title="${L('Emparejado: no cuenta doble','Matched: not counted twice')}">🔗</span>`:''}<div class="desc">${esc(t.descripcion_original)}</div>${t.notas?`<div class="chico">📝 ${esc(t.notas)}</div>`:''}</td>
       <td class="r monto ${t.monto>=0?'pos':''}">${dinero(t.monto)}</td>
-      <td>${puedeEditar()?botonCat('hojaCat mini',t.id,t.categoria_id):esc(catPorId(t.categoria_id)?.nombre||'')}</td>
-      <td><span class="chip ${t.ambito}">${t.ambito==='negocio'?'Negocio':'Personal'}</span><div style="margin-top:3px">${t.estado==='confirmada'?'<span class="chip ok">✓</span>':'<span class="chip pend">Revisar</span>'}</div></td>
+      <td>${puedeEditar()?botonCat('hojaCat mini',t.id,t.categoria_id):esc(catN(catPorId(t.categoria_id)))}</td>
+      <td><span class="chip ${t.ambito}">${ambN(t.ambito)}</span><div style="margin-top:3px">${t.estado==='confirmada'?'<span class="chip ok">✓</span>':`<span class="chip pend">${L('Revisar','Review')}</span>`}</div></td>
     </tr>`;}).join('')}
   </table></div>
-  ${xs.length>300?`<p class="chico" style="text-align:center">Mostrando 300 de ${xs.length}. Usa los filtros para acotar.</p>`:''}`;
+  ${xs.length>300?`<p class="chico" style="text-align:center">${L(`Mostrando 300 de ${xs.length}. Usa los filtros para acotar.`,`Showing 300 of ${xs.length}. Use the filters to narrow it down.`)}</p>`:''}`;
 }
 enganchar.tabla=()=>{
   const set=(k,v)=>{S.tf[k]=v;S.sel.clear();pintar();};
@@ -585,51 +613,47 @@ enganchar.tabla=()=>{
   document.getElementById('masiva')?.addEventListener('click',async()=>{
     const cid=await elegirCategoria(null); if(!cid) return;
     let n=0; for(const id of S.sel){ const t=S.tx.find(x=>x.id===id); if(t && await confirmarTx(t,cid)) n++; }
-    S.sel.clear(); toast(`${n} movimientos cambiados a ${catPorId(cid).nombre}`); pintar();
+    S.sel.clear(); toast(L(`${n} movimientos cambiados a ${catN(catPorId(cid))}`,`${n} transactions changed to ${catN(catPorId(cid))}`)); pintar();
   });
   document.getElementById('excel').onclick=()=>{
-    const filas=[['Fecha','Cuenta','Comercio','Descripción','Monto','Tipo','Personal/Negocio','Categoría','Línea Schedule C','Estado','Nota']];
-    for(const t of filtrarHoja()){ const c=catPorId(t.categoria_id), cu=S.cuentas.find(x=>x.id===t.cuenta_id);
-      filas.push([t.fecha,cu?.nombre||'',t.comercio||'',t.descripcion_original,t.monto,t.tipo,t.ambito,c?.nombre||'',c?.linea_schedule_c||'',t.estado,t.notas||'']); }
-    const csv=filas.map(f=>f.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
-    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'})); a.download='movimientos.csv'; a.click();
+    descargarCSV(filtrarHoja(), L('movimientos.csv','transactions.csv'));
   };
 };
 
 // ----- Cobros fijos -----
 function vRecurrentes(){
-  const grupos=[['pendiente','Por decidir'],['mantener','Se quedan'],['cancelar','Para cancelar'],['cancelada','Ya cancelados']];
+  const grupos=[['pendiente',L('Por decidir','To decide')],['mantener',L('Se quedan','Keeping')],['cancelar',L('Para cancelar','To cancel')],['cancelada',L('Ya cancelados','Cancelled')]];
   return `
-  <h2>Cobros que se repiten</h2>
-  <p class="chico" style="margin:-6px 2px 10px">Decide cuáles se quedan. Los que marques para cancelar se van a tu lista "Por cancelar".</p>
+  <h2>${L('Cobros que se repiten','Recurring charges')}</h2>
+  <p class="chico" style="margin:-6px 2px 10px">${L('Decide cuáles se quedan. Los que marques para cancelar se van a tu lista "Por cancelar".','Decide which ones stay. The ones you mark to cancel go to your "To cancel" list.')}</p>
   ${grupos.map(([k,t])=>{const xs=S.rec.filter(r=>r.decision===k); if(!xs.length) return ''; return `
     <h3 style="margin:14px 2px 8px">${t} (${xs.length})</h3>
     ${xs.map(r=>{const c=catPorId(r.categoria_id); return `
     <div class="tarjeta" data-r="${r.id}">
       <div class="fila entre"><strong>${esc(r.comercio)}</strong><span class="monto">${dinero(r.monto_tipico)}</span></div>
-      <div class="chico">${esc(c?.nombre||'')} · ${r.veces} cobro${r.veces==1?'':'s'} · último ${fechaCorta(r.ultima_fecha)} <span class="chip ${r.ambito}">${r.ambito==='negocio'?'Negocio':'Personal'}</span></div>
+      <div class="chico">${esc(catN(c))} · ${r.veces} ${L(r.veces==1?'cobro':'cobros',r.veces==1?'charge':'charges')} · ${L('último','last')} ${fechaCorta(r.ultima_fecha)} <span class="chip ${r.ambito}">${ambN(r.ambito)}</span></div>
       ${r.nota?`<div class="aviso">⚠️ ${esc(r.nota)}</div>`:''}
       ${puedeEditar() && ['dueno','admin'].includes(S.rol)?`<div class="btns">
-        ${k!=='mantener'?'<button class="btn s mini mant">Se queda</button>':''}
-        ${k!=='cancelar'&&k!=='cancelada'?'<button class="btn p mini canc">Cancelar</button>':''}
-        ${k==='cancelar'?'<button class="btn v mini lista">Ya lo cancelé</button>':''}
+        ${k!=='mantener'?`<button class="btn s mini mant">${L('Se queda','Keep')}</button>`:''}
+        ${k!=='cancelar'&&k!=='cancelada'?`<button class="btn p mini canc">${L('Cancelar','Cancel it')}</button>`:''}
+        ${k==='cancelar'?`<button class="btn v mini lista">${L('Ya lo cancelé','I cancelled it')}</button>`:''}
       </div>`:''}
-    </div>`;}).join('')}`;}).join('') || '<div class="vacio">Aún no se detectan cobros repetidos.</div>'}`;
+    </div>`;}).join('')}`;}).join('') || `<div class="vacio">${L('Aún no se detectan cobros repetidos.','No recurring charges detected yet.')}</div>`}`;
 }
 enganchar.recurrentes=()=>{
   document.querySelectorAll('[data-r]').forEach(el=>{
     const r=S.rec.find(x=>x.id==el.dataset.r);
     const poner=async(dec)=>{ const {error}=await sb.from('recurrentes').update({decision:dec}).eq('id',r.id); if(error) return toast('Error: '+error.message); r.decision=dec; };
-    el.querySelector('.mant')?.addEventListener('click',async()=>{await poner('mantener');toast('Marcado: se queda');pintar();});
+    el.querySelector('.mant')?.addEventListener('click',async()=>{await poner('mantener');toast(L('Marcado: se queda','Marked: keep'));pintar();});
     el.querySelector('.canc')?.addEventListener('click',async()=>{
       await poner('cancelar');
       await sb.from('por_cancelar').insert({recurrente_id:r.id, texto:`Cancelar ${r.comercio} (${dinero(r.monto_tipico)} cada cobro)`});
-      await cargarTodo(); toast('Agregado a "Por cancelar"'); pintar();
+      await cargarTodo(); toast(L('Agregado a "Por cancelar"','Added to "To cancel"')); pintar();
     });
     el.querySelector('.lista')?.addEventListener('click',async()=>{
       await poner('cancelada');
       await sb.from('por_cancelar').update({hecho:true,hecho_en:new Date().toISOString()}).eq('recurrente_id',r.id);
-      await cargarTodo(); toast('¡Listo! Un cobro menos'); pintar();
+      await cargarTodo(); toast(L('¡Listo! Un cobro menos','Done! One less charge')); pintar();
     });
   });
 };
@@ -638,19 +662,19 @@ enganchar.recurrentes=()=>{
 function vCancelar(){
   const ahorro=S.rec.filter(r=>r.decision==='cancelada').reduce((s,r)=>s+(+r.monto_tipico||0),0);
   return `
-  <h2>Por cancelar</h2>
-  ${ahorro?`<div class="tarjeta fila entre"><span>Ya te ahorras</span><span class="monto pos">${dinero(ahorro)} / mes</span></div>`:''}
+  <h2>${L('Por cancelar','To cancel')}</h2>
+  ${ahorro?`<div class="tarjeta fila entre"><span>${L('Ya te ahorras','You now save')}</span><span class="monto pos">${dinero(ahorro)} / ${L('mes','month')}</span></div>`:''}
   <div class="tarjeta">
-    ${['dueno','admin'].includes(S.rol)?`<div class="fila"><input type="text" id="nuevoPc" placeholder="Agregar pendiente…"><button class="btn p mini" id="addPc">Agregar</button></div>`:''}
-    ${S.pc.length?S.pc.map(p=>`<div class="fila entre" style="border-bottom:1px solid var(--gris1)"><label class="check" style="border:0;flex:1"><input type="checkbox" data-p="${p.id}" ${p.hecho?'checked':''}><span class="${p.hecho?'hecho':''}">${esc(p.texto)}<div class="chico">${new Date(p.creado).toLocaleDateString('es-MX')}${p.hecho&&p.hecho_en?' · hecho el '+new Date(p.hecho_en).toLocaleDateString('es-MX'):''}</div></span></label>${['dueno','admin'].includes(S.rol)?`<button class="btn s mini borrarPc" data-p2="${p.id}" title="Borrar de la lista">🗑</button>`:''}</div>`).join(''):'<div class="vacio">Nada pendiente por cancelar.</div>'}
+    ${['dueno','admin'].includes(S.rol)?`<div class="fila"><input type="text" id="nuevoPc" placeholder="${L('Agregar pendiente…','Add a to-do…')}"><button class="btn p mini" id="addPc">${L('Agregar','Add')}</button></div>`:''}
+    ${S.pc.length?S.pc.map(p=>`<div class="fila entre" style="border-bottom:1px solid var(--gris1)"><label class="check" style="border:0;flex:1"><input type="checkbox" data-p="${p.id}" ${p.hecho?'checked':''}><span class="${p.hecho?'hecho':''}">${esc(p.texto)}<div class="chico">${new Date(p.creado).toLocaleDateString(loc())}${p.hecho&&p.hecho_en?' · '+L('hecho el','done on')+' '+new Date(p.hecho_en).toLocaleDateString(loc()):''}</div></span></label>${['dueno','admin'].includes(S.rol)?`<button class="btn s mini borrarPc" data-p2="${p.id}" title="${L('Borrar de la lista','Delete from list')}">🗑</button>`:''}</div>`).join(''):`<div class="vacio">${L('Nada pendiente por cancelar.','Nothing left to cancel.')}</div>`}
   </div>`;
 }
 enganchar.cancelar=()=>{
   document.querySelectorAll('.borrarPc').forEach(b=>b.onclick=async()=>{
     const p=S.pc.find(x=>x.id==b.dataset.p2);
-    if(!p.hecho && !confirm('Este pendiente todavía no está marcado como hecho. ¿Borrarlo de todos modos?')) return;
+    if(!p.hecho && !confirm(L('Este pendiente todavía no está marcado como hecho. ¿Borrarlo de todos modos?','This item is not marked as done yet. Delete it anyway?'))) return;
     const {error}=await sb.from('por_cancelar').delete().eq('id',p.id);
-    if(error) return toast('Error: '+error.message); toast('Borrado (queda en la bitácora)'); await cargarTodo(); pintar();
+    if(error) return toast('Error: '+error.message); toast(L('Borrado (queda en la bitácora)','Deleted (kept in the activity log)')); await cargarTodo(); pintar();
   });
   const add=document.getElementById('addPc');
   if(add) add.onclick=async()=>{ const v=document.getElementById('nuevoPc').value.trim(); if(!v) return; const {error}=await sb.from('por_cancelar').insert({texto:v}); if(error) return toast('Error: '+error.message); await cargarTodo(); pintar(); };
@@ -661,15 +685,17 @@ enganchar.cancelar=()=>{
 };
 
 // ----- Bitácora -----
+const ACCIONES={'Cambió categoría':'Changed category','Confirmó':'Confirmed','Nota':'Note','Borró movimiento':'Deleted transaction','Agregó':'Added','Modificó':'Edited','Borró':'Deleted','Conectó banco':'Connected bank','Quitó banco':'Removed bank','Estado del banco':'Bank status','Puso todo en ceros':'Reset all data'};
+const accionN = a => EN()?(ACCIONES[a]||a):a;
 function vBitacora(){
   const q=sinAcentos(S.bq||'');
   const xs=(S.bit||[]).filter(b=>!q||sinAcentos(`${b.quien} ${b.accion} ${b.detalle||''}`).includes(q));
   let dia='';
   return `
-  <div class="fila entre"><h2>Bitácora</h2><button class="btn s mini" id="volverAj">← Ajustes</button></div>
-  <input type="text" id="bq" placeholder="Buscar en la bitácora…" value="${esc(S.bq||'')}" style="margin-bottom:10px">
-  <div class="tarjeta">${S.bit===undefined?'<div class="vacio">Cargando…</div>':xs.length?xs.map(b=>{const d=new Date(b.cuando);const dk=d.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',year:'numeric'});const cab=dk!==dia?(dia=dk,`<div class="grupoCat">${dk}</div>`):'';
-    return cab+`<div class="lineacat"><div class="fila entre"><strong>${esc(b.accion)}</strong><span class="chico">${d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}</span></div><div style="font-size:14px">${esc(b.detalle||'')}</div><div class="chico">${esc(b.quien||'Sistema')}</div></div>`;}).join(''):'<div class="vacio">Todavía no hay movimientos en la bitácora.</div>'}</div>`;
+  <div class="fila entre"><h2>${L('Bitácora','Activity log')}</h2><button class="btn s mini" id="volverAj">← ${L('Ajustes','Settings')}</button></div>
+  <input type="text" id="bq" placeholder="${L('Buscar en la bitácora…','Search the activity log…')}" value="${esc(S.bq||'')}" style="margin-bottom:10px">
+  <div class="tarjeta">${S.bit===undefined?`<div class="vacio">${L('Cargando…','Loading…')}</div>`:xs.length?xs.map(b=>{const d=new Date(b.cuando);const dk=d.toLocaleDateString(loc(),{weekday:'long',day:'numeric',month:'long',year:'numeric'});const cab=dk!==dia?(dia=dk,`<div class="grupoCat">${dk}</div>`):'';
+    return cab+`<div class="lineacat"><div class="fila entre"><strong>${esc(accionN(b.accion))}</strong><span class="chico">${d.toLocaleTimeString(loc(),{hour:'2-digit',minute:'2-digit'})}</span></div><div style="font-size:14px">${esc(b.detalle||'')}</div><div class="chico">${esc(b.quien==='Sistema'||!b.quien?L('Sistema','System'):b.quien)}</div></div>`;}).join(''):`<div class="vacio">${L('Todavía no hay movimientos en la bitácora.','The activity log is empty.')}</div>`}</div>`;
 }
 enganchar.bitacora=()=>{
   document.getElementById('volverAj').onclick=()=>{S.vista='ajustes';pintar();};
@@ -678,44 +704,48 @@ enganchar.bitacora=()=>{
 };
 
 // ----- Ajustes -----
-const ROLES={dueno:'Dueño',admin:'Administrador',negocio:'Solo negocio',lectura:'Solo lectura (contador)'};
+const ROLES_T={dueno:['Dueño','Owner'],admin:['Administrador','Administrator'],negocio:['Solo negocio','Business only'],lectura:['Solo lectura (contador)','Read only (accountant)']};
+const ROLES=new Proxy({},{get:(_,k)=>(ROLES_T[k]||[k,k])[EN()?1:0]});
 function vAjustes(){
   const propias=S.cats.filter(c=>c.personalizada);
   return `
-  <h2>Ajustes</h2>
+  <h2>${L('Ajustes','Settings')}</h2>
+  <div class="tarjeta fila entre"><span><strong>${L('Idioma','Language')}</strong><div class="chico">${L('Pantallas, reportes, impresiones y Excel','Screens, reports, printouts and Excel')}</div></span>
+    <span class="filtros" style="margin:0"><button class="cambiaLang ${!EN()?'act':''}" data-lang="es">Español</button><button class="cambiaLang ${EN()?'act':''}" data-lang="en">English</button></span></div>
   ${['dueno','admin'].includes(S.rol)?`<div class="tarjeta">
-    <h3>Bancos y tarjetas conectados</h3>
-    ${S.conex.length?S.conex.map(c=>`<div class="fila entre lineacat"><span><strong>${esc(c.institucion)}</strong><div class="chico">${c.ultima_sync?'Actualizado '+new Date(c.ultima_sync).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'}):'Esperando primeros movimientos'}</div></span>
-      <span>${c.estado==='ok'?'<span class="chip ok">Conectado</span>':`<button class="btn p mini reconectar" data-item="${esc(c.item_id)}">Reconectar</button>`} <button class="btn s mini quitarBanco" data-item="${esc(c.item_id)}" data-n="${esc(c.institucion)}">Quitar</button></span></div>`).join(''):'<p class="chico">Todavía no hay bancos conectados.</p>'}
-    <div class="btns"><button class="btn p" id="conectar">+ Conectar banco o tarjeta</button>${S.conex.length?'<button class="btn s" id="syncAhora">Actualizar ahora</button>':''}</div>
-    <p class="chico">Conecta una por una: Peoples Bank, Amex, Capital One, Synchrony, PayPal y Wells Fargo. Tu contraseña la recibe el banco a través de Plaid; el panel nunca la ve.</p>
+    <h3>${L('Bancos y tarjetas conectados','Connected banks & cards')}</h3>
+    ${S.conex.length?S.conex.map(c=>`<div class="fila entre lineacat"><span><strong>${esc(c.institucion)}</strong><div class="chico">${c.ultima_sync?L('Actualizado ','Updated ')+new Date(c.ultima_sync).toLocaleString(loc(),{dateStyle:'short',timeStyle:'short'}):L('Esperando primeros movimientos','Waiting for first transactions')}</div></span>
+      <span>${c.estado==='ok'?`<span class="chip ok">${L('Conectado','Connected')}</span>`:`<button class="btn p mini reconectar" data-item="${esc(c.item_id)}">${L('Reconectar','Reconnect')}</button>`} <button class="btn s mini quitarBanco" data-item="${esc(c.item_id)}" data-n="${esc(c.institucion)}">${L('Quitar','Remove')}</button></span></div>`).join(''):`<p class="chico">${L('Todavía no hay bancos conectados.','No banks connected yet.')}</p>`}
+    <div class="btns"><button class="btn p" id="conectar">+ ${L('Conectar banco o tarjeta','Connect bank or card')}</button>${S.conex.length?`<button class="btn s" id="syncAhora">${L('Actualizar ahora','Refresh now')}</button>`:''}</div>
+    <p class="chico">${L('Conecta una por una: Peoples Bank, Amex, Capital One, Synchrony, PayPal y Wells Fargo. Tu contraseña la recibe el banco a través de Plaid; el panel nunca la ve.','Connect them one by one: Peoples Bank, Amex, Capital One, Synchrony, PayPal and Wells Fargo. Your password goes to the bank through Plaid; the panel never sees it.')}</p>
   </div>`:''}
   <div class="tarjeta">
-    <h3>Mis cuentas</h3>
-    <table>${S.cuentas.map(c=>`<tr><td>${esc(c.nombre)}<div class="chico">${esc(c.institucion)}${c.ultimos4?' · …'+esc(c.ultimos4):''}</div></td><td class="r"><span class="chip ${c.ambito==='negocio'?'negocio':'personal'}">${c.ambito==='negocio'?'Negocio':'Personal'}</span><div class="chico">${c.conexion==='plaid'?'Automática':'Manual'}</div></td></tr>`).join('')}</table>
+    <h3>${L('Mis cuentas','My accounts')}</h3>
+    <table>${S.cuentas.map(c=>`<tr><td>${esc(cuentaN(c))}<div class="chico">${esc(c.institucion)}${c.ultimos4?' · …'+esc(c.ultimos4):''}</div></td><td class="r"><span class="chip ${c.ambito==='negocio'?'negocio':'personal'}">${ambN(c.ambito)}</span><div class="chico">${c.conexion==='plaid'?L('Automática','Automatic'):'Manual'}</div></td></tr>`).join('')}</table>
   </div>
   ${puedeEditar()?`
   <div class="tarjeta">
-    <h3>Nueva categoría</h3>
-    <div class="grid2"><input type="text" id="ncNombre" placeholder="Nombre"><select id="ncAmb"><option value="personal">Personal</option><option value="negocio">Negocio</option></select></div>
-    <div class="btns"><button class="btn p mini" id="ncAdd">Agregar categoría</button></div>
-    ${propias.length?`<p class="chico">Tus categorías nuevas: ${propias.map(c=>esc(c.nombre)).join(', ')}</p>`:''}
+    <h3>${L('Nueva categoría','New category')}</h3>
+    <div class="grid2"><input type="text" id="ncNombre" placeholder="${L('Nombre en español','Name in Spanish')}"><input type="text" id="ncNombreEn" placeholder="${L('Nombre en inglés (opcional)','Name in English (optional)')}"></div>
+    <div style="margin-top:8px"><select id="ncAmb"><option value="personal">Personal</option><option value="negocio">${L('Negocio','Business')}</option></select></div>
+    <div class="btns"><button class="btn p mini" id="ncAdd">${L('Agregar categoría','Add category')}</button></div>
+    ${propias.length?`<p class="chico">${L('Tus categorías nuevas:','Your custom categories:')} ${propias.map(c=>esc(catN(c))).join(', ')}</p>`:''}
   </div>`:''}
   ${esDueno()?`
   <div class="tarjeta">
-    <h3>Personas con acceso</h3>
-    <table>${S.inv.map(i=>`<tr><td>${esc(i.nombre)}<div class="chico">${esc(i.correo)}</div></td><td class="r"><span class="chip">${ROLES[i.rol]}</span>${i.rol!=='dueno'?` <button class="btn s mini quitar" data-c="${esc(i.correo)}">Quitar</button>`:''}</td></tr>`).join('')}</table>
-    <label class="l">Invitar a alguien</label>
-    <input type="text" id="invNombre" placeholder="Nombre" style="margin-bottom:6px">
-    <input type="email" id="invCorreo" placeholder="Correo" style="margin-bottom:6px">
-    <select id="invRol"><option value="admin">Administrador (ve todo)</option><option value="negocio">Solo negocio (no ve lo personal)</option><option value="lectura">Solo lectura (contador)</option></select>
-    <div class="btns"><button class="btn p mini" id="invAdd">Invitar</button></div>
-    <p class="chico">La persona entra a esta misma página, toca "Primera vez: crear mi cuenta" con ese correo y recibe su acceso automáticamente.</p>
+    <h3>${L('Personas con acceso','People with access')}</h3>
+    <table>${S.inv.map(i=>`<tr><td>${esc(i.nombre)}<div class="chico">${esc(i.correo)}</div></td><td class="r"><span class="chip">${ROLES[i.rol]}</span>${i.rol!=='dueno'?` <button class="btn s mini quitar" data-c="${esc(i.correo)}">${L('Quitar','Remove')}</button>`:''}</td></tr>`).join('')}</table>
+    <label class="l">${L('Invitar a alguien','Invite someone')}</label>
+    <input type="text" id="invNombre" placeholder="${L('Nombre','Name')}" style="margin-bottom:6px">
+    <input type="email" id="invCorreo" placeholder="${L('Correo','Email')}" style="margin-bottom:6px">
+    <select id="invRol"><option value="admin">${L('Administrador (ve todo)','Administrator (sees everything)')}</option><option value="negocio">${L('Solo negocio (no ve lo personal)','Business only (cannot see personal)')}</option><option value="lectura">${L('Solo lectura (contador)','Read only (accountant)')}</option></select>
+    <div class="btns"><button class="btn p mini" id="invAdd">${L('Invitar','Invite')}</button></div>
+    <p class="chico">${L('La persona entra a esta misma página, toca "Primera vez: crear mi cuenta" con ese correo y recibe su acceso automáticamente.','The person opens this same page, taps "First time: create my account" with that email and gets access automatically.')}</p>
   </div>`:''}
-  ${['dueno','admin'].includes(S.rol)?`<div class="tarjeta"><h3>Bitácora</h3><p class="chico" style="margin-top:-4px">Todo lo que se cambia en el panel queda anotado: quién, cuándo y qué.</p><button class="btn s" id="verBitacora">📋 Ver bitácora</button></div>`:''}
-  ${esDueno()?`<div class="tarjeta" style="border:1px solid var(--rojo-claro)"><h3 style="color:var(--rojo-osc)">Zona de cuidado</h3>
-    <p class="chico" style="margin-top:-4px">Borra todos los movimientos, cobros fijos, la lista "Por cancelar" y los bancos conectados. Se conservan tus categorías, las reglas aprendidas, tus cuentas, las personas con acceso y la bitácora.</p>
-    <button class="btn s" id="reiniciar" style="color:var(--rojo-osc)">Poner todo en ceros</button></div>`:''}`;
+  ${['dueno','admin'].includes(S.rol)?`<div class="tarjeta"><h3>${L('Bitácora','Activity log')}</h3><p class="chico" style="margin-top:-4px">${L('Todo lo que se cambia en el panel queda anotado: quién, cuándo y qué.','Every change in the panel is recorded: who, when and what.')}</p><button class="btn s" id="verBitacora">📋 ${L('Ver bitácora','View activity log')}</button></div>`:''}
+  ${esDueno()?`<div class="tarjeta" style="border:1px solid var(--rojo-claro)"><h3 style="color:var(--rojo-osc)">${L('Zona de cuidado','Danger zone')}</h3>
+    <p class="chico" style="margin-top:-4px">${L('Borra todos los movimientos, cobros fijos, la lista "Por cancelar" y los bancos conectados. Se conservan tus categorías, las reglas aprendidas, tus cuentas, las personas con acceso y la bitácora.','Deletes all transactions, recurring charges, the "To cancel" list and connected banks. Your categories, learned rules, accounts, people with access and the activity log are kept.')}</p>
+    <button class="btn s" id="reiniciar" style="color:var(--rojo-osc)">${L('Poner todo en ceros','Reset all data')}</button></div>`:''}`;
 }
 async function llamarPlaid(body){
   const r=await sb.functions.invoke('plaid',{body});
@@ -724,62 +754,63 @@ async function llamarPlaid(body){
   return {data:r.data};
 }
 function cargarPlaid(){
-  return new Promise((ok,mal)=>{ if(window.Plaid) return ok(); const sc=document.createElement('script'); sc.src='https://cdn.plaid.com/link/v2/stable/link-initialize.js'; sc.onload=ok; sc.onerror=()=>mal(new Error('No se pudo cargar Plaid')); document.head.appendChild(sc); });
+  return new Promise((ok,mal)=>{ if(window.Plaid) return ok(); const sc=document.createElement('script'); sc.src='https://cdn.plaid.com/link/v2/stable/link-initialize.js'; sc.onload=ok; sc.onerror=()=>mal(new Error(L('No se pudo cargar Plaid','Could not load Plaid'))); document.head.appendChild(sc); });
 }
 async function abrirPlaid(itemId){
   try{
-    toast('Abriendo Plaid…'); await cargarPlaid();
+    toast(L('Abriendo Plaid…','Opening Plaid…')); await cargarPlaid();
     const {data,error}=await llamarPlaid({action:'link_token',item_id:itemId||undefined});
     if(error) throw new Error(error);
     const h=Plaid.create({token:data.link_token,
       onSuccess:async(public_token,meta)=>{
-        toast('Conectado. Bajando movimientos… puede tardar un minuto');
+        toast(L('Conectado. Bajando movimientos… puede tardar un minuto','Connected. Downloading transactions… this may take a minute'));
         const r=await llamarPlaid(itemId?{action:'reconectado',item_id:itemId}:{action:'exchange',public_token,institucion:meta.institution?.name,institucion_id:meta.institution?.institution_id});
-        if(r.error) toast('Conectado, pero: '+r.error); else toast(`Listo: ${r.data?.nuevos??0} movimientos nuevos`);
+        if(r.error) toast(L('Conectado, pero: ','Connected, but: ')+r.error); else toast(L(`Listo: ${r.data?.nuevos??0} movimientos nuevos`,`Done: ${r.data?.nuevos??0} new transactions`));
         await cargarTodo(); pintar();
       },
-      onExit:(err)=>{ if(err) toast('Plaid: '+(err.display_message||err.error_message||'se cerró')); }
+      onExit:(err)=>{ if(err) toast('Plaid: '+(err.display_message||err.error_message||L('se cerró','closed'))); }
     });
     h.open();
   }catch(e){ toast(e.message); }
 }
 enganchar.ajustes=()=>{
+  document.querySelectorAll('.cambiaLang').forEach(b=>b.onclick=()=>cambiarIdioma(b.dataset.lang));
   document.getElementById('verBitacora')?.addEventListener('click',()=>{S.bit=undefined;S.vista='bitacora';pintar();scrollTo(0,0);});
   document.querySelectorAll('.quitarBanco').forEach(b=>b.onclick=async()=>{
-    if(!confirm(`¿Quitar ${b.dataset.n}? Dejará de bajar movimientos y de cobrarse en Plaid. El historial que ya bajó se conserva.`)) return;
+    if(!confirm(L(`¿Quitar ${b.dataset.n}? Dejará de bajar movimientos y de cobrarse en Plaid. El historial que ya bajó se conserva.`,`Remove ${b.dataset.n}? It will stop downloading transactions and stop being billed in Plaid. History already downloaded is kept.`))) return;
     const r=await llamarPlaid({action:'quitar',item_id:b.dataset.item});
     if(r.error) return toast('Error: '+r.error);
-    toast('Banco quitado'); await cargarTodo(); pintar();
+    toast(L('Banco quitado','Bank removed')); await cargarTodo(); pintar();
   });
   document.getElementById('reiniciar')?.addEventListener('click',async()=>{
-    const v=prompt('Esto borra TODOS los movimientos y bancos conectados. No se puede deshacer.\n\nPara confirmar escribe: BORRAR');
-    if(v===null) return; if(v.trim()!=='BORRAR') return toast('No se borró nada (no escribiste BORRAR)');
-    toast('Borrando…');
+    const v=prompt(L('Esto borra TODOS los movimientos y bancos conectados. No se puede deshacer.\n\nPara confirmar escribe: BORRAR','This deletes ALL transactions and connected banks. It cannot be undone.\n\nTo confirm, type: BORRAR'));
+    if(v===null) return; if(v.trim().toUpperCase()!=='BORRAR') return toast(L('No se borró nada (no escribiste BORRAR)','Nothing was deleted (you did not type BORRAR)'));
+    toast(L('Borrando…','Deleting…'));
     const r=await llamarPlaid({action:'reiniciar',confirmacion:'BORRAR'});
     if(r.error) return toast('Error: '+r.error);
-    toast(`Listo: se borraron ${r.data.movimientos} movimientos. Todo en ceros.`); await cargarTodo(); pintar();
+    toast(L(`Listo: se borraron ${r.data.movimientos} movimientos. Todo en ceros.`,`Done: ${r.data.movimientos} transactions deleted. Everything reset.`)); await cargarTodo(); pintar();
   });
   document.getElementById('conectar')?.addEventListener('click',()=>abrirPlaid());
   document.querySelectorAll('.reconectar').forEach(b=>b.onclick=()=>abrirPlaid(b.dataset.item));
   document.getElementById('syncAhora')?.addEventListener('click',async()=>{
-    toast('Actualizando…'); const r=await llamarPlaid({action:'sync'});
+    toast(L('Actualizando…','Refreshing…')); const r=await llamarPlaid({action:'sync'});
     if(r.error) return toast('Error: '+r.error);
-    toast(`${r.data.nuevos} movimientos nuevos`); await cargarTodo(); pintar();
+    toast(L(`${r.data.nuevos} movimientos nuevos`,`${r.data.nuevos} new transactions`)); await cargarTodo(); pintar();
   });
   document.getElementById('ncAdd')?.addEventListener('click',async()=>{
-    const nombre=document.getElementById('ncNombre').value.trim(), ambito=document.getElementById('ncAmb').value;
-    if(!nombre) return;
-    const {error}=await sb.from('categorias').insert({nombre,ambito,personalizada:true,orden:99,linea_schedule_c:ambito==='negocio'?'Línea 27a – Otros gastos':null});
-    if(error) return toast('Error: '+error.message); await cargarTodo(); toast('Categoría agregada'); pintar();
+    const nombre=document.getElementById('ncNombre').value.trim(), nombre_en=document.getElementById('ncNombreEn').value.trim()||nombre, ambito=document.getElementById('ncAmb').value;
+    if(!nombre) return toast(L('Escribe el nombre','Enter the name'));
+    const {error}=await sb.from('categorias').insert({nombre,nombre_en,ambito,personalizada:true,orden:99,linea_schedule_c:ambito==='negocio'?'Línea 27a – Otros gastos':null,linea_en:ambito==='negocio'?'Line 27a – Other expenses':null});
+    if(error) return toast('Error: '+error.message); await cargarTodo(); toast(L('Categoría agregada','Category added')); pintar();
   });
   document.getElementById('invAdd')?.addEventListener('click',async()=>{
     const nombre=document.getElementById('invNombre').value.trim(), correo=document.getElementById('invCorreo').value.trim().toLowerCase(), rol=document.getElementById('invRol').value;
-    if(!nombre||!correo) return toast('Escribe nombre y correo');
+    if(!nombre||!correo) return toast(L('Escribe nombre y correo','Enter name and email'));
     const {error}=await sb.from('invitaciones').insert({nombre,correo,rol});
-    if(error) return toast('Error: '+error.message); await cargarTodo(); toast('Invitación guardada'); pintar();
+    if(error) return toast('Error: '+error.message); await cargarTodo(); toast(L('Invitación guardada','Invitation saved')); pintar();
   });
   document.querySelectorAll('.quitar').forEach(b=>b.onclick=async()=>{
-    if(!confirm('¿Quitar el acceso a esta persona?')) return;
+    if(!confirm(L('¿Quitar el acceso a esta persona?','Remove this person\'s access?'))) return;
     await sb.from('invitaciones').delete().eq('correo',b.dataset.c);
     await sb.from('miembros').delete().eq('correo',b.dataset.c);
     await cargarTodo(); pintar();
@@ -791,9 +822,11 @@ async function iniciar(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session) return pintarLogin();
   const {data:m}=await sb.from('miembros').select('*').eq('user_id',session.user.id).maybeSingle();
-  if(!m){ await sb.auth.signOut(); return pintarLogin('Tu correo no tiene acceso. Pídele al dueño que te invite.'); }
+  if(!m){ await sb.auth.signOut(); return pintarLogin(L('Tu correo no tiene acceso. Pídele al dueño que te invite.','Your email does not have access. Ask the owner to invite you.')); }
   S.yo=m; S.rol=m.rol;
-  $app.innerHTML='<div class="vacio" style="padding-top:80px">Cargando…</div>';
+  if(m.idioma && m.idioma!==S.lang){ S.lang=m.idioma; try{localStorage.setItem('fmp_lang',m.idioma)}catch(_){} }
+  document.getElementById('raiz').lang=S.lang;
+  $app.innerHTML=`<div class="vacio" style="padding-top:80px">${L('Cargando…','Loading…')}</div>`;
   await cargarTodo(); pintar();
 }
 sb.auth.onAuthStateChange((ev)=>{ if(ev==='SIGNED_IN' && !S.yo) iniciar(); if(ev==='SIGNED_OUT'){ S.yo=null; S.rol=null; } });
