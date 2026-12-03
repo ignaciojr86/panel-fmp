@@ -661,7 +661,7 @@ enganchar.recurrentes=()=>{
       const {data,error}=await sb.from('transacciones').select('id,fecha,monto,descripcion_original,cuenta_id').eq('recurrente_id',r.id).order('fecha',{ascending:false});
       if(error){caja.innerHTML=`<div class="chico">Error: ${esc(error.message)}</div>`;return;}
       const iguales=data.length && data.every(t=>+t.monto===+data[0].monto);
-      caja.innerHTML=`<table style="margin-top:6px">${data.map(t=>{const cu=S.cuentas.find(c=>c.id===t.cuenta_id);return `<tr><td>${fechaCorta(t.fecha)}<div class="chico">${esc(t.descripcion_original||'')}${cu?' · '+esc(cuentaN(cu)):''}</div></td><td class="r monto">${dinero(-t.monto)}</td></tr>`;}).join('')}</table>
+      caja.innerHTML=`<table style="margin-top:6px">${data.map(t=>{const cu=S.cuentas.find(c=>c.id===t.cuenta_id);return `<tr><td>${fechaCorta(t.fecha)}/${t.fecha.slice(0,4)}<div class="chico">${esc(t.descripcion_original||'')}${cu?' · '+esc(cuentaN(cu)):''}</div></td><td class="r monto">${dinero(-t.monto)}</td></tr>`;}).join('')}</table>
         <div class="chico" style="margin-top:4px">${iguales?L('✓ Siempre la misma cantidad: parece suscripción o pago fijo.','✓ Always the same amount: looks like a subscription or fixed payment.'):L('Las cantidades varían un poco: puede ser coincidencia (por ejemplo, compras parecidas en la misma tienda).','Amounts vary a bit: it may be a coincidence (e.g. similar purchases at the same store).')}</div>`;
     });
     el.querySelector('.mant')?.addEventListener('click',async()=>{await poner('mantener');toast(L('Marcado: se queda','Marked: keep'));pintar();});
