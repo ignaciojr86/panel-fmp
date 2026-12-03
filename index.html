@@ -131,7 +131,7 @@ const SUPABASE_KEY = 'sb_publishable_lkEiFPKXbwo96XB4pSgZpg_dFr-p-38';
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const $app = document.getElementById('app');
-const S = { yo:null, rol:null, vista:'revisar', filtro:'por_revisar', tx:[], cats:[], cuentas:[], rec:[], pc:[], inv:[], mes:null, buscar:'', modo:'mes', anio:null, desde:'', hasta:'', imprimirLista:false, abierta:null, tf:{desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''}, orden:{col:'fecha',dir:-1}, sel:new Set(), conex:[], lang:(()=>{try{return localStorage.getItem('fmp_lang')||'es'}catch(_){return 'es'}})() };
+const S = { yo:null, rol:null, vista:'revisar', filtro:'por_revisar', tx:[], cats:[], cuentas:[], rec:[], pc:[], inv:[], mes:null, buscar:'', modo:'mes', anio:null, desde:'', hasta:'', imprimirLista:false, abierta:null, tf:{desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''}, orden:{col:'fecha',dir:-1}, sel:new Set(), conex:[], inicio:'2026-12-01', lang:(()=>{try{return localStorage.getItem('fmp_lang')||'es'}catch(_){return 'es'}})() };
 
 // ---------- utilidades ----------
 const dinero = n => (n<0?'-':'') + '$' + Math.abs(+n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -199,6 +199,7 @@ async function cargarTodo(){
     sb.from('por_cancelar').select('*').order('hecho').order('creado',{ascending:false}),
   ]);
   for(const r of [tx,cats,cu,rec,pc]) if(r.error) console.warn(r.error);
+  const cf=await sb.from('configuracion').select('fecha_inicio').maybeSingle(); if(cf.data?.fecha_inicio) S.inicio=cf.data.fecha_inicio;
   S.tx=tx.data||[]; S.cats=cats.data||[]; S.cuentas=cu.data||[]; S.rec=rec.data||[]; S.pc=pc.data||[];
   if(['dueno','admin'].includes(S.rol)){ const cx=await sb.rpc('mis_conexiones'); S.conex=cx.data||[]; }
   if(esDueno()){ const inv=await sb.from('invitaciones').select('*').order('creado'); S.inv=inv.data||[]; }
@@ -242,7 +243,7 @@ function pintarLogin(msg='', tipo='error'){
 }
 
 function marco(contenido){
-  const porRevisar=S.tx.filter(t=>t.estado!=='confirmada').length;
+  const porRevisar=S.tx.filter(t=>t.estado!=='confirmada' && t.fecha>=S.inicio).length;
   const pendCancel=S.pc.filter(p=>!p.hecho).length;
   const ico={
     revisar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
@@ -272,6 +273,8 @@ function pintar(){
 function vRevisar(){
   const f=S.filtro, q=S.buscar.toLowerCase();
   let lista=S.tx.filter(t=>{
+    if(f==='anteriores') { if(t.fecha>=S.inicio) return false; }
+    else if(t.fecha<S.inicio) return false;
     if(f==='por_revisar' && t.estado==='confirmada') return false;
     if(f==='sin_cat' && t.categoria_id) return false;
     if(f==='negocio' && t.ambito!=='negocio') return false;
@@ -279,13 +282,15 @@ function vRevisar(){
     if(q && !(`${t.comercio} ${t.descripcion_original}`.toLowerCase().includes(q))) return false;
     return true;
   });
-  const sinCat=S.tx.filter(t=>!t.categoria_id).length;
-  const sugeridas=S.tx.filter(t=>t.estado==='sugerida').length;
+  const sinCat=S.tx.filter(t=>!t.categoria_id && t.fecha>=S.inicio).length;
+  const sugeridas=S.tx.filter(t=>t.estado==='sugerida' && t.fecha>=S.inicio).length;
+  const anteriores=S.tx.filter(t=>t.fecha<S.inicio).length;
   const total=lista.length; lista=lista.slice(0,80);
   const fb=(k,t)=>`<button data-f="${k}" class="${f===k?'act':''}">${t}</button>`;
   return `
   <h2>${L('Revisar movimientos','Review transactions')}</h2>
-  <div class="filtros">${fb('por_revisar',L('Por revisar','To review'))}${fb('sin_cat',`${L('Sin categoría','Uncategorized')} (${sinCat})`)}${fb('negocio',L('Negocio','Business'))}${fb('confirmadas',L('Confirmados','Confirmed'))}${fb('todas',L('Todos','All'))}</div>
+  <div class="filtros">${fb('por_revisar',L('Por revisar','To review'))}${fb('sin_cat',`${L('Sin categoría','Uncategorized')} (${sinCat})`)}${fb('negocio',L('Negocio','Business'))}${fb('confirmadas',L('Confirmados','Confirmed'))}${fb('todas',L('Todos','All'))}${anteriores?fb('anteriores',`${L('Anteriores (archivo)','Earlier (archive)')} (${anteriores})`):''}</div>
+  <p class="chico" style="margin:-2px 2px 10px">${f==='anteriores'?L(`Movimientos antes del ${fechaLarga(S.inicio)}. Están guardados y cuentan en Reportes y Tabla, pero no hace falta revisarlos.`,`Transactions before ${fechaLarga(S.inicio)}. They are saved and count in Reports and Table, but you don't need to review them.`):L(`Revisando desde el ${fechaLarga(S.inicio)}. Lo anterior queda en archivo.`,`Reviewing from ${fechaLarga(S.inicio)}. Earlier transactions are archived.`)}</p>
   <input type="text" id="buscar" placeholder="${L('Buscar comercio…','Search merchant…')}" value="${esc(S.buscar)}" style="margin-bottom:10px">
   ${f==='por_revisar' && sugeridas && puedeEditar() ? `<div class="tarjeta fila entre"><span class="chico">${L(`${sugeridas} ya traen categoría sugerida. Revísalas y confírmalas de una vez si están bien.`,`${sugeridas} already have a suggested category. Review them and confirm them all at once if they look right.`)}</span><button class="btn v mini" id="confTodas">${L('Confirmar sugeridas','Confirm suggested')}</button></div>`:''}
   ${lista.length? lista.map(tarjetaTx).join('') : `<div class="vacio">${L('Todo al día. No hay movimientos aquí.','All caught up. No transactions here.')}</div>`}
@@ -382,10 +387,10 @@ enganchar.revisar=()=>{
   bs.oninput=()=>{S.buscar=bs.value;clearTimeout(bs._t);bs._t=setTimeout(()=>{pintar();const n=document.getElementById('buscar');n.focus();n.setSelectionRange(n.value.length,n.value.length);},300);};
   const ct=document.getElementById('confTodas');
   if(ct) ct.onclick=async()=>{
-    const sug=S.tx.filter(t=>t.estado==='sugerida' && t.categoria_id);
+    const sug=S.tx.filter(t=>t.estado==='sugerida' && t.categoria_id && t.fecha>=S.inicio);
     if(!confirm(L(`¿Confirmar las ${sug.length} sugerencias tal como están?`,`Confirm all ${sug.length} suggestions as they are?`))) return;
     const {data:{user}}=await sb.auth.getUser();
-    const {error}=await sb.from('transacciones').update({estado:'confirmada',confirmado_por:user.id,confirmado_en:new Date().toISOString()}).eq('estado','sugerida').not('categoria_id','is',null);
+    const {error}=await sb.from('transacciones').update({estado:'confirmada',confirmado_por:user.id,confirmado_en:new Date().toISOString()}).eq('estado','sugerida').not('categoria_id','is',null).gte('fecha',S.inicio);
     if(error) return toast('Error: '+error.message);
     sug.forEach(t=>t.estado='confirmada'); toast(L(`${sug.length} movimientos confirmados`,`${sug.length} transactions confirmed`)); pintar();
   };
@@ -710,9 +715,15 @@ function vAjustes(){
   const propias=S.cats.filter(c=>c.personalizada);
   return `
   <h2>${L('Ajustes','Settings')}</h2>
-  <div class="tarjeta fila entre"><span><strong>${L('Idioma','Language')}</strong><div class="chico">${L('Pantallas, reportes, impresiones y Excel','Screens, reports, printouts and Excel')}</div></span>
-    <span class="filtros" style="margin:0"><button class="cambiaLang ${!EN()?'act':''}" data-lang="es">Español</button><button class="cambiaLang ${EN()?'act':''}" data-lang="en">English</button></span></div>
+  <div class="tarjeta fila entre" style="flex-wrap:wrap;gap:10px"><span><strong>${L('Idioma','Language')}</strong><div class="chico">${L('Pantallas, reportes, impresiones y Excel','Screens, reports, printouts and Excel')}</div></span>
+    <span class="filtros" style="margin:0;overflow:visible"><button class="cambiaLang ${!EN()?'act':''}" data-lang="es">Español</button><button class="cambiaLang ${EN()?'act':''}" data-lang="en">English</button></span></div>
   ${['dueno','admin'].includes(S.rol)?`<div class="tarjeta">
+    <h3>${L('Revisar movimientos desde','Review transactions from')}</h3>
+    <p class="chico" style="margin-top:-4px">${L('En "Revisar" solo aparecen los movimientos desde esta fecha. Los anteriores quedan guardados en archivo y siguen contando en Reportes y Tabla.','"Review" only shows transactions from this date on. Earlier ones stay saved in the archive and still count in Reports and Table.')}</p>
+    <div class="fila"><input type="date" id="fInicio" value="${S.inicio}" style="flex:1;padding:9px;border:1px solid var(--gris3);border-radius:10px"><button class="btn p mini" id="gInicio">${L('Guardar','Save')}</button></div>
+    <div class="btns"><button class="btn s mini" data-ini="2026-12-01">${L('1 dic 2026 (prueba)','Dec 1, 2026 (test)')}</button><button class="btn s mini" data-ini="2027-01-01">${L('1 ene 2027','Jan 1, 2027')}</button></div>
+  </div>
+  <div class="tarjeta">
     <h3>${L('Bancos y tarjetas conectados','Connected banks & cards')}</h3>
     ${S.conex.length?S.conex.map(c=>`<div class="fila entre lineacat"><span><strong>${esc(c.institucion)}</strong><div class="chico">${c.ultima_sync?L('Actualizado ','Updated ')+new Date(c.ultima_sync).toLocaleString(loc(),{dateStyle:'short',timeStyle:'short'}):L('Esperando primeros movimientos','Waiting for first transactions')}</div></span>
       <span>${c.estado==='ok'?`<span class="chip ok">${L('Conectado','Connected')}</span>`:`<button class="btn p mini reconectar" data-item="${esc(c.item_id)}">${L('Reconectar','Reconnect')}</button>`} <button class="btn s mini quitarBanco" data-item="${esc(c.item_id)}" data-n="${esc(c.institucion)}">${L('Quitar','Remove')}</button></span></div>`).join(''):`<p class="chico">${L('Todavía no hay bancos conectados.','No banks connected yet.')}</p>`}
@@ -774,6 +785,9 @@ async function abrirPlaid(itemId){
   }catch(e){ toast(e.message); }
 }
 enganchar.ajustes=()=>{
+  const guardarInicio=async(f)=>{ if(!f) return; const {error}=await sb.from('configuracion').update({fecha_inicio:f,actualizado:new Date().toISOString()}).eq('id',1); if(error) return toast('Error: '+error.message); S.inicio=f; toast(L(`Revisando desde el ${fechaLarga(f)}`,`Reviewing from ${fechaLarga(f)}`)); pintar(); };
+  document.getElementById('gInicio')?.addEventListener('click',()=>guardarInicio(document.getElementById('fInicio').value));
+  document.querySelectorAll('[data-ini]').forEach(b=>b.onclick=()=>guardarInicio(b.dataset.ini));
   document.querySelectorAll('.cambiaLang').forEach(b=>b.onclick=()=>cambiarIdioma(b.dataset.lang));
   document.getElementById('verBitacora')?.addEventListener('click',()=>{S.bit=undefined;S.vista='bitacora';pintar();scrollTo(0,0);});
   document.querySelectorAll('.quitarBanco').forEach(b=>b.onclick=async()=>{
