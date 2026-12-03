@@ -75,6 +75,18 @@
   .hecho{text-decoration:line-through;color:var(--gris5)}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .solo-print{display:none}
+  .btnCat{width:100%;text-align:left;padding:10px 12px;border:1px solid var(--gris3);border-radius:10px;background:#fff;color:var(--gris9);display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer}
+  .btnCat .vacia{color:var(--gris5)}
+  .btnCat.mini{padding:6px 8px;font-size:13px;min-width:170px}
+  .velo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+  .hojaCats{background:#fff;width:100%;max-width:560px;max-height:85vh;border-radius:18px 18px 0 0;display:flex;flex-direction:column;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+  @media(min-width:640px){.velo{align-items:center}.hojaCats{border-radius:18px}}
+  .hojaCats input{font-size:16px}
+  .listaCats{overflow-y:auto;margin-top:8px;flex:1}
+  .grupoCat{font-size:12px;font-weight:700;color:var(--gris5);text-transform:uppercase;letter-spacing:.4px;padding:10px 4px 4px}
+  .opCat{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;text-align:left;padding:12px 6px;border-bottom:1px solid var(--gris1);font-size:15px;cursor:pointer}
+  .opCat:active,.opCat.act{background:var(--rojo-claro)}
+  .opCat small{display:block;color:var(--gris5);font-size:11px}
   .hoja{overflow-x:auto;background:#fff;border-radius:var(--radio);box-shadow:var(--sombra)}
   .hoja table{min-width:640px}
   .hoja th{position:sticky;top:0;background:var(--gris9);color:#fff;font-size:12px;cursor:pointer;white-space:nowrap}
@@ -225,7 +237,7 @@ function marco(contenido){
 }
 
 function pintar(){
-  const vistas={tabla:vTabla,revisar:vRevisar,reportes:vReportes,recurrentes:vRecurrentes,cancelar:vCancelar,ajustes:vAjustes};
+  const vistas={bitacora:vBitacora,tabla:vTabla,revisar:vRevisar,reportes:vReportes,recurrentes:vRecurrentes,cancelar:vCancelar,ajustes:vAjustes};
   $app.innerHTML = marco(vistas[S.vista]());
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.vista=b.dataset.v;pintar();scrollTo(0,0);});
   document.getElementById('salir').onclick=async()=>{await sb.auth.signOut();pintarLogin();};
@@ -265,13 +277,14 @@ function tarjetaTx(t){
     <div class="fila entre" style="margin-top:2px"><span class="chico">${fechaCorta(t.fecha)} · ${esc(cu?.nombre||'')}</span><span>${amb} ${estado}</span></div>
     <div class="desc">${esc(t.descripcion_original)}</div>
     ${puedeEditar()?`
-    <div style="margin-top:10px"><select class="selcat">${opcionesCategoria(t.categoria_id)}</select></div>
+    <div style="margin-top:10px">${botonCat('selcat',t.id,t.categoria_id)}</div>
     <div class="btns">
       <button class="btn p mini conf">${t.estado==='confirmada'?'Guardar cambio':'Confirmar'}</button>
       <button class="btn s mini siempre">Siempre así</button>
       <button class="btn s mini nota">Nota</button>
     </div>`:`<div class="chico" style="margin-top:6px">${esc(cat?.nombre||'Sin categoría')}</div>`}
     ${t.notas?`<div class="chico" style="margin-top:6px">📝 ${esc(t.notas)}</div>`:''}
+    ${t.vinculada_id?(()=>{const v=S.tx.find(x=>x.id===t.vinculada_id);const cv=v&&S.cuentas.find(c=>c.id===v.cuenta_id);return `<div class="chico" style="margin-top:6px">🔗 Emparejado con ${esc(cv?.nombre||'otra cuenta')}${v?' ('+fechaCorta(v.fecha)+')':''}: no cuenta doble</div>`;})():''}
   </div>`;
 }
 async function confirmarTx(t, catId){
@@ -282,6 +295,55 @@ async function confirmarTx(t, catId){
   const {error}=await sb.from('transacciones').update(cambios).eq('id',t.id);
   if(error){ toast('No se pudo guardar: '+error.message); return false; }
   Object.assign(t,cambios); return true;
+}
+const sinAcentos=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const grupoDe=c=>c.ambito==='negocio'?'neg':c.ambito==='personal'?'per':c.ambito==='transferencia'?'mov':(c.linea_schedule_c?'ingN':'ingP');
+const GRUPOS={per:['Personal','personal'],neg:['Negocio','negocio'],mov:['Entre cuentas / deudas',''],ingP:['Ingreso personal','personal'],ingN:['Ingreso del negocio (1099)','negocio']};
+function contenidoCat(catId){
+  const c=catPorId(catId);
+  return `${c?`<span>${esc(c.nombre)} <span class="chip ${GRUPOS[grupoDe(c)][1]}">${GRUPOS[grupoDe(c)][0]}</span></span>`:'<span class="vacia">Elegir categoría…</span>'}<span>🔍</span>`;
+}
+function botonCat(cls,id,catId){
+  const c=catPorId(catId);
+  return `<button type="button" class="btnCat ${cls}" data-id="${id??''}" data-cat="${c?c.id:''}">${contenidoCat(catId)}</button>`;
+}
+function elegirCategoria(actual){
+  return new Promise(resolve=>{
+    let filtro='', tab='todas';
+    const velo=document.createElement('div'); velo.className='velo';
+    velo.innerHTML=`<div class="hojaCats"><div class="fila entre"><strong>Elegir categoría</strong><button class="btn s mini" id="pcCerrar">Cerrar</button></div>
+      <input type="text" id="pcBuscar" placeholder="Buscar… (ej. gasolina, envíos, Apple)" style="margin-top:8px" autocomplete="off">
+      <div class="filtros" style="margin:8px 0 0">${[['todas','Todas'],['per','Personal'],['neg','Negocio'],['ing','Ingresos'],['mov','Entre cuentas']].map(([k,t])=>`<button data-t="${k}" class="${k==='todas'?'act':''}">${t}</button>`).join('')}</div>
+      <div class="listaCats" id="pcLista"></div></div>`;
+    document.body.appendChild(velo);
+    const cerrar=v=>{velo.remove();resolve(v);};
+    const lista=velo.querySelector('#pcLista');
+    const pintarLista=()=>{
+      const q=sinAcentos(filtro);
+      const cs=S.cats.filter(c=>c.activa && (!q || sinAcentos(c.nombre+' '+(c.linea_schedule_c||'')).includes(q)) &&
+        (tab==='todas' || (tab==='ing'?['ingP','ingN'].includes(grupoDe(c)):grupoDe(c)===tab)));
+      const orden=['per','neg','ingP','ingN','mov'];
+      lista.innerHTML = cs.length ? orden.map(g=>{const xs=cs.filter(c=>grupoDe(c)===g); if(!xs.length) return '';
+        return `<div class="grupoCat">${GRUPOS[g][0]}</div>`+xs.map(c=>`<button class="opCat ${c.id==actual?'act':''}" data-c="${c.id}"><span>${esc(c.nombre)}${c.linea_schedule_c&&g==='neg'?`<small>${esc(c.linea_schedule_c)}</small>`:''}</span><span class="chip ${GRUPOS[g][1]}">${GRUPOS[g][0].split(' ')[0]}</span></button>`).join('');}).join('')
+        : `<div class="vacio">No hay ninguna categoría con "${esc(filtro)}".</div>`;
+      if(filtro.trim().length>=3 && ['dueno','admin','negocio'].includes(S.rol)) lista.innerHTML+=`<div class="tarjeta" style="margin-top:10px;box-shadow:none;border:1px dashed var(--gris3)"><div class="chico">¿No está la que buscas? Créala:</div><div class="btns"><button class="btn s mini" id="pcNuevaP">"${esc(filtro.trim())}" en Personal</button><button class="btn s mini" id="pcNuevaN">"${esc(filtro.trim())}" en Negocio</button></div></div>`;
+      lista.querySelectorAll('.opCat').forEach(b=>b.onclick=()=>cerrar(+b.dataset.c));
+      const crear=async(ambito)=>{
+        const {data,error}=await sb.from('categorias').insert({nombre:filtro.trim(),ambito,personalizada:true,orden:99,linea_schedule_c:ambito==='negocio'?'Línea 27a – Otros gastos':null}).select().single();
+        if(error) return toast('Error: '+error.message);
+        S.cats.push(data); toast('Categoría creada'); cerrar(data.id);
+      };
+      lista.querySelector('#pcNuevaP')?.addEventListener('click',()=>crear('personal'));
+      lista.querySelector('#pcNuevaN')?.addEventListener('click',()=>crear('negocio'));
+    };
+    const inp=velo.querySelector('#pcBuscar');
+    inp.oninput=()=>{filtro=inp.value;pintarLista();};
+    inp.onkeydown=e=>{ if(e.key==='Enter'){ const b=lista.querySelector('.opCat'); if(b) b.click(); } };
+    velo.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;velo.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('act',x===b));pintarLista();});
+    velo.querySelector('#pcCerrar').onclick=()=>cerrar(null);
+    velo.onclick=e=>{ if(e.target===velo) cerrar(null); };
+    pintarLista(); setTimeout(()=>inp.focus(),50);
+  });
 }
 async function cambiarCategoria(id, catId){
   const t=S.tx.find(x=>x.id==id); if(!t) return;
@@ -305,9 +367,10 @@ enganchar.revisar=()=>{
   document.querySelectorAll('.tarjeta[data-id]').forEach(el=>{
     const t=S.tx.find(x=>x.id==el.dataset.id); if(!t) return;
     const sel=el.querySelector('.selcat');
-    el.querySelector('.conf')?.addEventListener('click',async()=>{ if(await confirmarTx(t,+sel.value)){ toast('Guardado'); pintar(); }});
+    sel?.addEventListener('click',async()=>{ const c=await elegirCategoria(+sel.dataset.cat); if(!c) return; sel.dataset.cat=c; sel.innerHTML=contenidoCat(c); });
+    el.querySelector('.conf')?.addEventListener('click',async()=>{ if(await confirmarTx(t,+el.querySelector('.selcat').dataset.cat)){ toast('Guardado'); pintar(); }});
     el.querySelector('.siempre')?.addEventListener('click',async()=>{
-      const cat=catPorId(+sel.value); if(!cat) return toast('Elige una categoría primero');
+      const cat=catPorId(+el.querySelector('.selcat').dataset.cat); if(!cat) return toast('Elige una categoría primero');
       const patron=prompt('Cada movimiento que contenga este texto se clasificará igual. Puedes ajustarlo:', adivinarPatron(t.descripcion_original));
       if(!patron) return;
       const nombre=prompt('¿Cómo quieres que se llame este comercio?', t.comercio && !t.comercio.startsWith('PURCHASE')?t.comercio:patron) || patron;
@@ -400,7 +463,7 @@ function vReportes(){
     ${cats.length?cats.map(([id,v])=>{const c=catPorId(+id);const ab=S.abierta==id;
       const items=ab?delMes.filter(t=>(t.categoria_id||0)==id && t.monto<0 && !['transferencia','pago_deuda','ingreso','reembolso'].includes(t.tipo)).sort((a,b)=>a.monto-b.monto):[];
       return `<div class="lineacat clic" data-cat="${id}"><div class="fila entre"><span>${ab?'▾':'▸'} ${esc(c?.nombre||'Sin categoría')}</span><span class="monto">${dinero(v)}</span></div><div class="barra ${c?.ambito==='negocio'?'az':''}"><i style="width:${v/max*100}%"></i></div></div>
-      ${ab?`<div class="desglose noprint">${items.map(t=>`<div class="it"><div class="fila entre"><span><strong>${esc(t.comercio||'')}</strong> <span class="chico">${fechaCorta(t.fecha)}</span></span><span class="monto">${dinero(t.monto)}</span></div>${puedeEditar()?`<select class="cambiaCat" data-id="${t.id}">${opcionesCategoria(t.categoria_id)}</select>`:''}</div>`).join('')}<div class="btns" style="margin-top:6px"><button class="btn s mini verHoja" data-cat="${id}">Ver en la tabla</button></div></div>`:''}`;}).join(''):'<div class="vacio">Sin gastos en este periodo.</div>'}
+      ${ab?`<div class="desglose noprint">${items.map(t=>`<div class="it"><div class="fila entre"><span><strong>${esc(t.comercio||'')}</strong> <span class="chico">${fechaCorta(t.fecha)}</span></span><span class="monto">${dinero(t.monto)}</span></div>${puedeEditar()?`<div style="margin-top:4px">${botonCat('cambiaCat',t.id,t.categoria_id)}</div>`:''}</div>`).join('')}<div class="btns" style="margin-top:6px"><button class="btn s mini verHoja" data-cat="${id}">Ver en la tabla</button></div></div>`:''}`;}).join(''):'<div class="vacio">Sin gastos en este periodo.</div>'}
   </div>
   <div class="tarjeta">
     <h3>Pagos a tarjetas y préstamos</h3>
@@ -425,7 +488,7 @@ function vReportes(){
 enganchar.reportes=()=>{
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{S.modo=b.dataset.m;pintar();});
   document.querySelectorAll('.lineacat.clic').forEach(el=>el.onclick=()=>{S.abierta=S.abierta==el.dataset.cat?null:el.dataset.cat;pintar();});
-  document.querySelectorAll('.cambiaCat').forEach(sel=>sel.onchange=async()=>{await cambiarCategoria(sel.dataset.id,sel.value);pintar();});
+  document.querySelectorAll('.cambiaCat').forEach(b=>b.onclick=async(e)=>{e.stopPropagation(); const c=await elegirCategoria(+b.dataset.cat); if(!c) return; await cambiarCategoria(b.dataset.id,c); pintar();});
   document.querySelectorAll('.verHoja').forEach(b=>b.onclick=()=>{
     const p=S.modo==='mes'?[S.mes+'-01',S.mes+'-31']:S.modo==='anio'?[S.anio+'-01-01',S.anio+'-12-31']:[S.desde,S.hasta];
     S.tf={...S.tf,desde:p[0],hasta:p[1],cat:b.dataset.cat,ambito:'',cuenta:'',estado:'',q:''}; S.vista='tabla'; pintar(); scrollTo(0,0);
@@ -490,15 +553,15 @@ function vTabla(){
   </div>
   <div class="fila entre" style="margin:0 2px 8px"><span class="chico">${xs.length} movimientos · salidas ${dinero(salidas)} · neto ${dinero(total)}</span>
     <span><button class="btn s mini" id="limpiar">Quitar filtros</button> <button class="btn s mini" id="excel">⬇ Excel</button></span></div>
-  ${puedeEditar()&&S.sel.size?`<div class="tarjeta fila" style="flex-wrap:wrap"><strong>${S.sel.size} seleccionados →</strong><select id="masivaCat" style="flex:1;min-width:180px">${opcionesCategoria(null)}</select><button class="btn p mini" id="masiva">Cambiar todos</button><button class="btn s mini" id="desel">Cancelar</button></div>`:''}
+  ${puedeEditar()&&S.sel.size?`<div class="tarjeta fila" style="flex-wrap:wrap"><strong>${S.sel.size} seleccionados →</strong><button class="btn p mini" id="masiva">Elegir categoría y cambiar todos</button><button class="btn s mini" id="desel">Cancelar</button></div>`:''}
   <div class="hoja"><table>
     <tr>${puedeEditar()?'<th><input type="checkbox" id="todos"></th>':''}<th data-o="fecha">Fecha${flecha('fecha')}</th><th data-o="comercio">Comercio${flecha('comercio')}</th><th data-o="monto" class="r">Monto${flecha('monto')}</th><th data-o="categoria">Categoría${flecha('categoria')}</th><th>Tipo</th></tr>
     ${vis.map(t=>{const cu=S.cuentas.find(c=>c.id===t.cuenta_id);return `<tr class="${S.sel.has(t.id)?'marcada':''}">
       ${puedeEditar()?`<td><input type="checkbox" class="selx" data-id="${t.id}" ${S.sel.has(t.id)?'checked':''}></td>`:''}
       <td style="white-space:nowrap">${fechaCorta(t.fecha)}<div class="chico" style="white-space:nowrap">${esc(cu?.ultimos4?'…'+cu.ultimos4:'')}</div></td>
-      <td><strong>${esc(t.comercio||'')}</strong><div class="desc">${esc(t.descripcion_original)}</div>${t.notas?`<div class="chico">📝 ${esc(t.notas)}</div>`:''}</td>
+      <td><strong>${esc(t.comercio||'')}</strong>${t.vinculada_id?' <span title="Emparejado: no cuenta doble">🔗</span>':''}<div class="desc">${esc(t.descripcion_original)}</div>${t.notas?`<div class="chico">📝 ${esc(t.notas)}</div>`:''}</td>
       <td class="r monto ${t.monto>=0?'pos':''}">${dinero(t.monto)}</td>
-      <td>${puedeEditar()?`<select class="hojaCat" data-id="${t.id}">${opcionesCategoria(t.categoria_id)}</select>`:esc(catPorId(t.categoria_id)?.nombre||'')}</td>
+      <td>${puedeEditar()?botonCat('hojaCat mini',t.id,t.categoria_id):esc(catPorId(t.categoria_id)?.nombre||'')}</td>
       <td><span class="chip ${t.ambito}">${t.ambito==='negocio'?'Negocio':'Personal'}</span><div style="margin-top:3px">${t.estado==='confirmada'?'<span class="chip ok">✓</span>':'<span class="chip pend">Revisar</span>'}</div></td>
     </tr>`;}).join('')}
   </table></div>
@@ -515,12 +578,12 @@ enganchar.tabla=()=>{
   const fq=document.getElementById('fQ'); fq.oninput=()=>{clearTimeout(fq._t);fq._t=setTimeout(()=>{S.tf.q=fq.value;pintar();const n=document.getElementById('fQ');n.focus();n.setSelectionRange(n.value.length,n.value.length);},350);};
   document.getElementById('limpiar').onclick=()=>{S.tf={desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''};S.sel.clear();pintar();};
   document.querySelectorAll('th[data-o]').forEach(th=>th.onclick=()=>{const c=th.dataset.o;S.orden=S.orden.col===c?{col:c,dir:-S.orden.dir}:{col:c,dir:c==='fecha'||c==='monto'?-1:1};pintar();});
-  document.querySelectorAll('.hojaCat').forEach(sel=>sel.onchange=async()=>{await cambiarCategoria(sel.dataset.id,sel.value);pintar();});
+  document.querySelectorAll('.hojaCat').forEach(b=>b.onclick=async()=>{ const c=await elegirCategoria(+b.dataset.cat); if(!c) return; await cambiarCategoria(b.dataset.id,c); pintar();});
   document.querySelectorAll('.selx').forEach(ch=>ch.onchange=()=>{const id=+ch.dataset.id;ch.checked?S.sel.add(id):S.sel.delete(id);pintar();});
   document.getElementById('todos')?.addEventListener('change',e=>{filtrarHoja().slice(0,300).forEach(t=>e.target.checked?S.sel.add(t.id):S.sel.delete(t.id));pintar();});
   document.getElementById('desel')?.addEventListener('click',()=>{S.sel.clear();pintar();});
   document.getElementById('masiva')?.addEventListener('click',async()=>{
-    const cid=+document.getElementById('masivaCat').value; if(!catPorId(cid)) return toast('Elige la categoría');
+    const cid=await elegirCategoria(null); if(!cid) return;
     let n=0; for(const id of S.sel){ const t=S.tx.find(x=>x.id===id); if(t && await confirmarTx(t,cid)) n++; }
     S.sel.clear(); toast(`${n} movimientos cambiados a ${catPorId(cid).nombre}`); pintar();
   });
@@ -579,16 +642,39 @@ function vCancelar(){
   ${ahorro?`<div class="tarjeta fila entre"><span>Ya te ahorras</span><span class="monto pos">${dinero(ahorro)} / mes</span></div>`:''}
   <div class="tarjeta">
     ${['dueno','admin'].includes(S.rol)?`<div class="fila"><input type="text" id="nuevoPc" placeholder="Agregar pendiente…"><button class="btn p mini" id="addPc">Agregar</button></div>`:''}
-    ${S.pc.length?S.pc.map(p=>`<label class="check"><input type="checkbox" data-p="${p.id}" ${p.hecho?'checked':''}><span class="${p.hecho?'hecho':''}">${esc(p.texto)}<div class="chico">${new Date(p.creado).toLocaleDateString('es-MX')}</div></span></label>`).join(''):'<div class="vacio">Nada pendiente por cancelar.</div>'}
+    ${S.pc.length?S.pc.map(p=>`<div class="fila entre" style="border-bottom:1px solid var(--gris1)"><label class="check" style="border:0;flex:1"><input type="checkbox" data-p="${p.id}" ${p.hecho?'checked':''}><span class="${p.hecho?'hecho':''}">${esc(p.texto)}<div class="chico">${new Date(p.creado).toLocaleDateString('es-MX')}${p.hecho&&p.hecho_en?' · hecho el '+new Date(p.hecho_en).toLocaleDateString('es-MX'):''}</div></span></label>${['dueno','admin'].includes(S.rol)?`<button class="btn s mini borrarPc" data-p2="${p.id}" title="Borrar de la lista">🗑</button>`:''}</div>`).join(''):'<div class="vacio">Nada pendiente por cancelar.</div>'}
   </div>`;
 }
 enganchar.cancelar=()=>{
+  document.querySelectorAll('.borrarPc').forEach(b=>b.onclick=async()=>{
+    const p=S.pc.find(x=>x.id==b.dataset.p2);
+    if(!p.hecho && !confirm('Este pendiente todavía no está marcado como hecho. ¿Borrarlo de todos modos?')) return;
+    const {error}=await sb.from('por_cancelar').delete().eq('id',p.id);
+    if(error) return toast('Error: '+error.message); toast('Borrado (queda en la bitácora)'); await cargarTodo(); pintar();
+  });
   const add=document.getElementById('addPc');
   if(add) add.onclick=async()=>{ const v=document.getElementById('nuevoPc').value.trim(); if(!v) return; const {error}=await sb.from('por_cancelar').insert({texto:v}); if(error) return toast('Error: '+error.message); await cargarTodo(); pintar(); };
   document.querySelectorAll('[data-p]').forEach(ch=>ch.onchange=async()=>{
     const {error}=await sb.from('por_cancelar').update({hecho:ch.checked,hecho_en:ch.checked?new Date().toISOString():null}).eq('id',ch.dataset.p);
     if(error) return toast('Error: '+error.message); await cargarTodo(); pintar();
   });
+};
+
+// ----- Bitácora -----
+function vBitacora(){
+  const q=sinAcentos(S.bq||'');
+  const xs=(S.bit||[]).filter(b=>!q||sinAcentos(`${b.quien} ${b.accion} ${b.detalle||''}`).includes(q));
+  let dia='';
+  return `
+  <div class="fila entre"><h2>Bitácora</h2><button class="btn s mini" id="volverAj">← Ajustes</button></div>
+  <input type="text" id="bq" placeholder="Buscar en la bitácora…" value="${esc(S.bq||'')}" style="margin-bottom:10px">
+  <div class="tarjeta">${S.bit===undefined?'<div class="vacio">Cargando…</div>':xs.length?xs.map(b=>{const d=new Date(b.cuando);const dk=d.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',year:'numeric'});const cab=dk!==dia?(dia=dk,`<div class="grupoCat">${dk}</div>`):'';
+    return cab+`<div class="lineacat"><div class="fila entre"><strong>${esc(b.accion)}</strong><span class="chico">${d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}</span></div><div style="font-size:14px">${esc(b.detalle||'')}</div><div class="chico">${esc(b.quien||'Sistema')}</div></div>`;}).join(''):'<div class="vacio">Todavía no hay movimientos en la bitácora.</div>'}</div>`;
+}
+enganchar.bitacora=()=>{
+  document.getElementById('volverAj').onclick=()=>{S.vista='ajustes';pintar();};
+  const i=document.getElementById('bq'); i.oninput=()=>{clearTimeout(i._t);i._t=setTimeout(()=>{S.bq=i.value;pintar();const n=document.getElementById('bq');n.focus();n.setSelectionRange(n.value.length,n.value.length);},300);};
+  if(S.bit===undefined) sb.from('bitacora').select('*').order('cuando',{ascending:false}).limit(500).then(r=>{S.bit=r.data||[];if(S.vista==='bitacora')pintar();});
 };
 
 // ----- Ajustes -----
@@ -600,7 +686,7 @@ function vAjustes(){
   ${['dueno','admin'].includes(S.rol)?`<div class="tarjeta">
     <h3>Bancos y tarjetas conectados</h3>
     ${S.conex.length?S.conex.map(c=>`<div class="fila entre lineacat"><span><strong>${esc(c.institucion)}</strong><div class="chico">${c.ultima_sync?'Actualizado '+new Date(c.ultima_sync).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'}):'Esperando primeros movimientos'}</div></span>
-      ${c.estado==='ok'?'<span class="chip ok">Conectado</span>':`<button class="btn p mini reconectar" data-item="${esc(c.item_id)}">Reconectar</button>`}</div>`).join(''):'<p class="chico">Todavía no hay bancos conectados.</p>'}
+      <span>${c.estado==='ok'?'<span class="chip ok">Conectado</span>':`<button class="btn p mini reconectar" data-item="${esc(c.item_id)}">Reconectar</button>`} <button class="btn s mini quitarBanco" data-item="${esc(c.item_id)}" data-n="${esc(c.institucion)}">Quitar</button></span></div>`).join(''):'<p class="chico">Todavía no hay bancos conectados.</p>'}
     <div class="btns"><button class="btn p" id="conectar">+ Conectar banco o tarjeta</button>${S.conex.length?'<button class="btn s" id="syncAhora">Actualizar ahora</button>':''}</div>
     <p class="chico">Conecta una por una: Peoples Bank, Amex, Capital One, Synchrony, PayPal y Wells Fargo. Tu contraseña la recibe el banco a través de Plaid; el panel nunca la ve.</p>
   </div>`:''}
@@ -625,7 +711,11 @@ function vAjustes(){
     <select id="invRol"><option value="admin">Administrador (ve todo)</option><option value="negocio">Solo negocio (no ve lo personal)</option><option value="lectura">Solo lectura (contador)</option></select>
     <div class="btns"><button class="btn p mini" id="invAdd">Invitar</button></div>
     <p class="chico">La persona entra a esta misma página, toca "Primera vez: crear mi cuenta" con ese correo y recibe su acceso automáticamente.</p>
-  </div>`:''}`;
+  </div>`:''}
+  ${['dueno','admin'].includes(S.rol)?`<div class="tarjeta"><h3>Bitácora</h3><p class="chico" style="margin-top:-4px">Todo lo que se cambia en el panel queda anotado: quién, cuándo y qué.</p><button class="btn s" id="verBitacora">📋 Ver bitácora</button></div>`:''}
+  ${esDueno()?`<div class="tarjeta" style="border:1px solid var(--rojo-claro)"><h3 style="color:var(--rojo-osc)">Zona de cuidado</h3>
+    <p class="chico" style="margin-top:-4px">Borra todos los movimientos, cobros fijos, la lista "Por cancelar" y los bancos conectados. Se conservan tus categorías, las reglas aprendidas, tus cuentas, las personas con acceso y la bitácora.</p>
+    <button class="btn s" id="reiniciar" style="color:var(--rojo-osc)">Poner todo en ceros</button></div>`:''}`;
 }
 function cargarPlaid(){
   return new Promise((ok,mal)=>{ if(window.Plaid) return ok(); const sc=document.createElement('script'); sc.src='https://cdn.plaid.com/link/v2/stable/link-initialize.js'; sc.onload=ok; sc.onerror=()=>mal(new Error('No se pudo cargar Plaid')); document.head.appendChild(sc); });
@@ -648,6 +738,21 @@ async function abrirPlaid(itemId){
   }catch(e){ toast(e.message); }
 }
 enganchar.ajustes=()=>{
+  document.getElementById('verBitacora')?.addEventListener('click',()=>{S.bit=undefined;S.vista='bitacora';pintar();scrollTo(0,0);});
+  document.querySelectorAll('.quitarBanco').forEach(b=>b.onclick=async()=>{
+    if(!confirm(`¿Quitar ${b.dataset.n}? Dejará de bajar movimientos y de cobrarse en Plaid. El historial que ya bajó se conserva.`)) return;
+    const r=await sb.functions.invoke('plaid',{body:{action:'quitar',item_id:b.dataset.item}});
+    if(r.error||r.data?.error) return toast('Error: '+(r.data?.error||r.error.message));
+    toast('Banco quitado'); await cargarTodo(); pintar();
+  });
+  document.getElementById('reiniciar')?.addEventListener('click',async()=>{
+    const v=prompt('Esto borra TODOS los movimientos y bancos conectados. No se puede deshacer.\n\nPara confirmar escribe: BORRAR');
+    if(v===null) return; if(v.trim()!=='BORRAR') return toast('No se borró nada (no escribiste BORRAR)');
+    toast('Borrando…');
+    const r=await sb.functions.invoke('plaid',{body:{action:'reiniciar',confirmacion:'BORRAR'}});
+    if(r.error||r.data?.error) return toast('Error: '+(r.data?.error||r.error.message));
+    toast(`Listo: se borraron ${r.data.movimientos} movimientos. Todo en ceros.`); await cargarTodo(); pintar();
+  });
   document.getElementById('conectar')?.addEventListener('click',()=>abrirPlaid());
   document.querySelectorAll('.reconectar').forEach(b=>b.onclick=()=>abrirPlaid(b.dataset.item));
   document.getElementById('syncAhora')?.addEventListener('click',async()=>{
