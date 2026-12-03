@@ -148,7 +148,7 @@ const cuentaN = c => c ? (EN()&&c.nombre_en?c.nombre_en:c.nombre) : '';
 const ambN = a => a==='negocio'?L('Negocio','Business'):L('Personal','Personal');
 const TIPOS = {gasto:['Gasto','Expense'],ingreso:['Ingreso','Income'],transferencia:['Traspaso','Transfer'],pago_deuda:['Pago a deuda','Debt payment'],interes:['Interés','Interest'],comision:['Comisión','Fee'],reembolso:['Reembolso','Refund']};
 const tipoN = t => (TIPOS[t]||[t,t])[EN()?1:0];
-const ESTADOS = {pendiente:['Pendiente','Pending'],sugerida:['Sugerido','Suggested'],confirmada:['Confirmado','Confirmed']};
+const ESTADOS = {pendiente:['Por clasificar','Needs category'],sugerida:['Sugerido · por confirmar','Suggested · confirm'],confirmada:['Confirmado','Confirmed']};
 const estadoN = e => (ESTADOS[e]||[e,e])[EN()?1:0];
 async function cambiarIdioma(l){
   S.lang=l; try{localStorage.setItem('fmp_lang',l)}catch(_){}
