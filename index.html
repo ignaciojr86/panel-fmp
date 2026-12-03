@@ -87,7 +87,9 @@
   .hojaCats{background:#fff;width:100%;max-width:560px;max-height:85vh;border-radius:18px 18px 0 0;display:flex;flex-direction:column;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
   @media(min-width:640px){.velo{align-items:center}.hojaCats{border-radius:18px}}
   .hojaCats input{font-size:16px}
-  .listaCats{overflow-y:auto;margin-top:8px;flex:1}
+  .hojaCats>*{flex-shrink:0}
+  .hojaCats .filtros button{flex-shrink:0}
+  .listaCats{overflow-y:auto;margin-top:8px;flex:1 1 auto;min-height:0;flex-shrink:1}
   .grupoCat{font-size:12px;font-weight:700;color:var(--gris5);text-transform:uppercase;letter-spacing:.4px;padding:10px 4px 4px}
   .opCat{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;text-align:left;padding:12px 6px;border-bottom:1px solid var(--gris1);font-size:15px;cursor:pointer}
   .opCat:active,.opCat.act{background:var(--rojo-claro)}
