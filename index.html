@@ -202,6 +202,7 @@ async function cargarTodo(){
   ]);
   for(const r of [tx,cats,cu,rec,pc]) if(r.error) console.warn(r.error);
   const cf=await sb.from('configuracion').select('*').maybeSingle(); if(cf.data){ S.conf=cf.data; if(cf.data.fecha_inicio) S.inicio=cf.data.fecha_inicio; }
+  const sl=await sb.from('saldos').select('*').order('fecha'); S.saldos=sl.data||[];
   S.tx=tx.data||[]; S.cats=cats.data||[]; S.cuentas=cu.data||[]; S.rec=rec.data||[]; S.pc=pc.data||[];
   if(['dueno','admin'].includes(S.rol)){ const cx=await sb.rpc('mis_conexiones'); S.conex=cx.data||[]; }
   if(esDueno()){ const inv=await sb.from('invitaciones').select('*').order('creado'); S.inv=inv.data||[]; }
@@ -251,6 +252,7 @@ function marco(contenido){
     revisar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
     tabla:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>',
     reportes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
+    deudas:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
     recurrentes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
     cancelar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
     ajustes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'
@@ -259,11 +261,11 @@ function marco(contenido){
   return `
   <header><h1>Panel FMP</h1><span class="quien">${esc(S.yo?.nombre||'')}</span>${botonIdioma()}<button id="salir">${L('Salir','Sign out')}</button></header>
   <main>${contenido}</main>
-  <nav>${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Tabla','Table'))}${b('reportes',L('Reportes','Reports'))}${b('recurrentes',L('Fijos','Recurring'))}${b('cancelar',L('Cancelar','To cancel'),pendCancel)}${b('ajustes',L('Ajustes','Settings'))}</nav>`;
+  <nav>${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Tabla','Table'))}${b('reportes',L('Reportes','Reports'))}${b('deudas',L('Deudas','Debts'))}${b('recurrentes',L('Fijos','Recurring'))}${b('cancelar',L('Cancelar','To cancel'),pendCancel)}${b('ajustes',L('Ajustes','Settings'))}</nav>`;
 }
 
 function pintar(){
-  const vistas={bitacora:vBitacora,tabla:vTabla,revisar:vRevisar,reportes:vReportes,recurrentes:vRecurrentes,cancelar:vCancelar,ajustes:vAjustes};
+  const vistas={bitacora:vBitacora,tabla:vTabla,revisar:vRevisar,reportes:vReportes,deudas:vDeudas,recurrentes:vRecurrentes,cancelar:vCancelar,ajustes:vAjustes};
   $app.innerHTML = marco(vistas[S.vista]());
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.vista=b.dataset.v;pintar();scrollTo(0,0);});
   document.getElementById('salir').onclick=async()=>{await sb.auth.signOut();pintarLogin();};
@@ -625,6 +627,74 @@ enganchar.tabla=()=>{
   document.getElementById('excel').onclick=()=>{
     descargarCSV(filtrarHoja(), L('movimientos.csv','transactions.csv'));
   };
+};
+
+// ----- Deudas -----
+function saldoEn(cid, fecha){ // último saldo guardado en o antes de la fecha
+  const xs=S.saldos.filter(x=>x.cuenta_id===cid && x.fecha<=fecha); return xs.length?+xs[xs.length-1].saldo:null; }
+function vDeudas(){
+  const ds=S.cuentas.filter(c=>c.activa && ['credito','prestamo'].includes(c.tipo));
+  const hoy=new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
+  const d30=new Date(Date.now()-30*864e5).toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
+  const tot=ds.reduce((a,c)=>a+(+c.saldo_actual||0),0);
+  const pres=ds.filter(c=>c.tipo==='prestamo').reduce((a,c)=>a+(+c.saldo_actual||0),0);
+  const tarj=tot-pres;
+  const primera=S.saldos.length?S.saldos[0].fecha:hoy;
+  const ref=primera<=d30?d30:primera;
+  let antes=0, hayAntes=false; for(const c of ds){ const v=saldoEn(c.id,ref); if(v!=null){antes+=v;hayAntes=true;} else antes+=(+c.saldo_actual||0); }
+  const cambio=tot-antes;
+  const editar=['dueno','admin'].includes(S.rol);
+  // historial: total al final de cada mes
+  const meses=[...new Set(S.saldos.map(x=>x.fecha.slice(0,7)))].sort();
+  const hist=meses.map(m=>{const fin=S.saldos.filter(x=>x.fecha.startsWith(m)).map(x=>x.fecha).sort().pop();
+    return [m, ds.reduce((a,c)=>a+(saldoEn(c.id,fin)??0),0)];});
+  const fila=c=>{
+    const v=c.saldo_actual==null?null:+c.saldo_actual; const a=saldoEn(c.id,ref); const dif=(v!=null&&a!=null)?v-a:null;
+    const uso=(v!=null&&+c.limite>0)?v/+c.limite*100:null;
+    return `<div class="tarjeta" data-c="${c.id}">
+      <div class="fila entre"><strong>${esc(cuentaN(c))}</strong><span class="monto">${v==null?`<span class="chip pend">${L('Sin saldo','No balance')}</span>`:dinero(v)}</span></div>
+      <div class="chico">${esc(c.institucion||'')}${c.ultimos4?' · …'+esc(c.ultimos4):''} · ${c.conexion==='plaid'?L('Automática','Automatic'):L('Manual (escribes el saldo)','Manual (you enter the balance)')}${c.actualizado?' · '+L('al','as of')+' '+fechaCorta(String(c.actualizado).slice(0,10)):''}</div>
+      ${uso!=null?`<div class="barra" style="background:var(--gris1);margin-top:6px"><i style="width:${Math.min(uso,100)}%;background:${uso>=70?'var(--rojo)':uso>=30?'#E0A800':'var(--verde)'}"></i></div><div class="chico">${L('Usas','Using')} ${uso.toFixed(0)}% ${L('de tu límite de','of your')} ${dinero(c.limite)}${EN()?' limit':''}</div>`:''}
+      <div class="chico" style="margin-top:4px">${[c.apr!=null?`${L('Interés','APR')} ${(+c.apr).toFixed(2)}%`:'', c.pago_minimo!=null?`${L('Pago mínimo','Minimum')} ${dinero(c.pago_minimo)}`:'', c.dia_pago?`${L('Se paga el día','Due on day')} ${c.dia_pago}`:''].filter(Boolean).join(' · ')}</div>
+      ${dif!=null&&Math.abs(dif)>=0.01&&ref<hoy?`<div class="chico" style="color:${dif<0?'var(--verde)':'var(--rojo)'}">${dif<0?L('Bajó','Down'):L('Subió','Up')} ${dinero(Math.abs(dif))} ${L('desde el','since')} ${fechaCorta(ref)}</div>`:''}
+      ${editar&&c.conexion!=='plaid'?`<button class="btn s mini editDeuda" style="margin-top:8px">${L('Actualizar datos','Update details')}</button>
+      <div class="formDeuda" hidden style="margin-top:8px"><div class="filtrosHoja">
+        <label class="chico">${L('Saldo que debes','Balance owed')}<input type="number" step="0.01" class="fSaldo" value="${v??''}"></label>
+        <label class="chico">${L('Límite','Limit')}<input type="number" step="0.01" class="fLim" value="${c.limite??''}"></label>
+        <label class="chico">${L('Interés (APR %)','APR %')}<input type="number" step="0.01" class="fApr" value="${c.apr??''}"></label>
+        <label class="chico">${L('Pago mínimo','Minimum payment')}<input type="number" step="0.01" class="fMin" value="${c.pago_minimo??''}"></label>
+        <label class="chico">${L('Día de pago','Due day')}<input type="number" min="1" max="31" class="fDia" value="${c.dia_pago??''}"></label>
+      </div><button class="btn p mini guardarDeuda">${L('Guardar','Save')}</button></div>`:''}
+    </div>`;};
+  return `
+  <h2>${L('Lo que debes','What you owe')}</h2>
+  <div class="tarjeta">
+    <div class="kpis">
+      <div class="kpi"><div class="l">${L('Total de deudas','Total debt')}</div><div class="v">${dinero(tot)}</div></div>
+      <div class="kpi"><div class="l">${L('Préstamos','Loans')}</div><div class="v">${dinero(pres)}</div></div>
+      <div class="kpi"><div class="l">${L('Tarjetas','Cards')}</div><div class="v">${dinero(tarj)}</div></div>
+    </div>
+    ${hayAntes&&ref<hoy?`<div class="chico" style="margin-top:6px;color:${cambio<=0?'var(--verde)':'var(--rojo)'}">${cambio<=0?L('Bajaste','You paid down'):L('Subió','Up by')} ${dinero(Math.abs(cambio))} ${L('desde el','since')} ${fechaCorta(ref)}</div>`:`<div class="chico" style="margin-top:6px">${L('El panel guarda los saldos cada día; desde mañana verás cuánto va bajando.','The panel saves balances every day; from tomorrow you will see how much it goes down.')}</div>`}
+    ${ds.some(c=>c.saldo_actual==null)?`<div class="aviso" style="margin-top:8px">${L('Hay tarjetas sin saldo: conéctalas en Ajustes o escribe su saldo con "Actualizar datos". El total no las incluye.','Some cards have no balance: connect them in Settings or enter it with "Update details". The total excludes them.')}</div>`:''}
+  </div>
+  <h3 style="margin:14px 2px 8px">${L('Préstamos','Loans')}</h3>
+  ${ds.filter(c=>c.tipo==='prestamo').map(fila).join('')||`<div class="chico">${L('Sin préstamos.','No loans.')}</div>`}
+  <h3 style="margin:14px 2px 8px">${L('Tarjetas de crédito','Credit cards')}</h3>
+  ${ds.filter(c=>c.tipo==='credito').sort((a,b)=>(+b.saldo_actual||0)-(+a.saldo_actual||0)).map(fila).join('')||`<div class="chico">${L('Sin tarjetas.','No cards.')}</div>`}
+  ${hist.length>1?`<h3 style="margin:14px 2px 8px">${L('Cómo ha ido bajando','How it has gone down')}</h3><div class="tarjeta"><table>${hist.slice().reverse().map(([m,v])=>`<tr><td>${esc(nombreMes(m))}</td><td class="r">${dinero(v)}</td></tr>`).join('')}</table></div>`:''}
+  <p class="chico" style="margin:10px 2px">${L('Las cuentas conectadas se actualizan solas cada vez que el banco manda movimientos.','Connected accounts update by themselves whenever the bank sends transactions.')}</p>`;
+}
+enganchar.deudas=()=>{
+  document.querySelectorAll('.tarjeta[data-c]').forEach(el=>{
+    const c=S.cuentas.find(x=>x.id==el.dataset.c);
+    el.querySelector('.editDeuda')?.addEventListener('click',()=>{const f=el.querySelector('.formDeuda'); f.hidden=!f.hidden;});
+    el.querySelector('.guardarDeuda')?.addEventListener('click',async()=>{
+      const n=k=>{const v=el.querySelector(k).value.trim(); return v===''?null:+v;};
+      const datos={saldo_actual:n('.fSaldo'),limite:n('.fLim'),apr:n('.fApr'),pago_minimo:n('.fMin'),dia_pago:n('.fDia'),actualizado:new Date().toISOString()};
+      const {error}=await sb.from('cuentas').update(datos).eq('id',c.id); if(error) return toast('Error: '+error.message);
+      await cargarTodo(); toast(L('Guardado','Saved')); pintar();
+    });
+  });
 };
 
 // ----- Cobros fijos -----
