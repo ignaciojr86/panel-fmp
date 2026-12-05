@@ -19,6 +19,8 @@
   header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.2px;flex:1}
   header .quien{font-size:12px;opacity:.85}
   header button{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:8px;padding:6px 10px;font-size:13px}
+  .avisoBanco{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+  .avisoBanco.rojo{background:#FDECEE;border:1px solid #F3B5BE;color:#7A0A1C} .avisoBanco.amarillo{background:#FFF4D6;border:1px solid #F0D48A;color:#6B4700}
   #irAjustes{display:flex;align-items:center;padding:6px 8px} #irAjustes svg{width:20px;height:20px} #irAjustes.act{background:rgba(255,255,255,.35)}
   main{max-width:820px;margin:0 auto;padding:14px 12px 96px}
   nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--gris3);display:flex;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:6}
@@ -255,6 +257,19 @@ function pintarLogin(msg='', tipo='error'){
   };
 }
 
+// ----- Avisos de conexión con los bancos -----
+function avisosBanco(){
+  if(!['dueno','admin'].includes(S.rol)) return [];
+  const out=[];
+  for(const c of S.conex||[]){
+    const ref=c.ultimo_nuevo||c.ultima_sync||c.creado;
+    const dias=ref?Math.floor((Date.now()-new Date(ref).getTime())/864e5):0;
+    if(c.estado==='reconectar') out.push({nivel:'rojo',item:c.item_id,boton:'reconectar',texto:L(`${c.institucion} necesita que lo reconectes. Mientras tanto no llegan movimientos nuevos.`,`${c.institucion} needs to be reconnected. Until then no new transactions arrive.`)});
+    else if(c.estado==='error') out.push({nivel:'rojo',item:c.item_id,boton:'reintentar',texto:L(`Falló la última actualización de ${c.institucion}${c.error?` (${c.error})`:''}. Prueba otra vez; si sigue fallando, reconéctalo.`,`The last update from ${c.institucion} failed${c.error?` (${c.error})`:''}. Try again; if it keeps failing, reconnect it.`)});
+    else if(dias>=4) out.push({nivel:'amarillo',item:c.item_id,boton:'reintentar',texto:L(`Hace ${dias} días que no llegan movimientos de ${c.institucion}. Si sí usaste esas cuentas, actualiza; si no llega nada, reconéctalo.`,`No new transactions from ${c.institucion} in ${dias} days. If you used those accounts, refresh; if nothing arrives, reconnect it.`)});
+  }
+  return out;
+}
 function marco(contenido){
   const pendSus=S.rec.filter(r=>(r.decision==='pendiente'&&r.activo!==false)||r.decision==='cancelar').length;
   const porRevisar=S.tx.filter(t=>t.estado!=='confirmada' && t.fecha>=S.inicio).length;
@@ -271,7 +286,7 @@ function marco(contenido){
   const b=(v,t,n)=>`<button data-v="${v}" class="${S.vista===v?'act':''}">${ico[v]}${t}${n?`<span class="burbuja">${n}</span>`:''}</button>`;
   return `
   <header><h1>Panel FMP</h1><span class="quien">${esc(S.yo?.nombre||'')}</span>${botonIdioma()}<button id="irAjustes" class="${S.vista==='ajustes'||S.vista==='bitacora'?'act':''}" title="${L('Ajustes','Settings')}" aria-label="${L('Ajustes','Settings')}">${ico.ajustes}</button></header>
-  <main>${contenido}</main>
+  <main>${avisosBanco().map(a=>`<div class="avisoBanco ${a.nivel}"><span>⚠️ ${esc(a.texto)}</span><span class="btns" style="margin:0">${a.boton==='reintentar'?`<button class="btn s mini abReintentar">↻ ${L('Actualizar','Refresh')}</button>`:''}<button class="btn p mini abReconectar" data-item="${esc(a.item)}">${L('Reconectar','Reconnect')}</button></span></div>`).join('')}${contenido}</main>
   <nav>${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Movimientos','Transactions'))}${b('reportes',L('Reportes','Reports'))}${b('deudas',L('Deudas','Debts'))}${b('suscripciones',L('Suscripciones','Subscriptions'),pendSus)}</nav>`;
 }
 
@@ -283,6 +298,12 @@ function pintar(){
   document.getElementById('irAjustes').onclick=()=>{S.vista='ajustes';pintar();scrollTo(0,0);};
   document.querySelector('header .btnIdioma').onclick=e=>cambiarIdioma(e.currentTarget.dataset.lang);
   enganchar[S.vista]?.();
+  document.querySelectorAll('.abReconectar').forEach(b=>b.onclick=()=>abrirPlaid(b.dataset.item));
+  document.querySelectorAll('.abReintentar').forEach(b=>b.onclick=async()=>{
+    b.disabled=true; const r=await llamarPlaid({action:'sync'});
+    if(r.error){ b.disabled=false; return toast('Error: '+r.error); }
+    toast(L(`${r.data.nuevos} movimientos nuevos`,`${r.data.nuevos} new transactions`)); await cargarTodo(); pintar();
+  });
   document.getElementById('salir')?.addEventListener('click',async()=>{await sb.auth.signOut();pintarLogin();});
 }
 
