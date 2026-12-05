@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Panel FMP</title>
 <link rel="icon" href="favicon.png">
-<link rel="apple-touch-icon" href="logo.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#C8102E">
 <style>
   :root{
@@ -20,7 +20,7 @@
   .tope{position:sticky;top:0;z-index:6}
   header{background:var(--rojo);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px}
   header .marca{flex:1;display:flex;align-items:center;gap:8px;background:none!important;border:0;color:#fff;padding:2px 0!important;font-size:17px;font-weight:700;text-align:left;cursor:pointer}
-  header .marca img{height:32px;width:auto;border-radius:6px;background:#fff;padding:2px}
+  header .marca img{height:34px;width:auto;border-radius:7px;background:#fff;padding:3px 6px}
   header .marca.act span{text-decoration:underline;text-underline-offset:4px}
   header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.2px;flex:1}
   header .quien{font-size:12px;opacity:.85}
@@ -306,7 +306,7 @@ function marco(contenido){
   ico.p_ajustes=ico.v_ajustes;
   const b=(v,t,n)=>`<button data-v="${v}" class="${S.vista===v||(v==='deudas'&&S.vista==='intereses')?'act':''}">${ico[v]}${t}${n?`<span class="burbuja">${n}</span>`:''}</button>`;
   return `
-  <div class="tope"><header><button id="irGeneral" class="marca ${S.vista==='general'||S.vista==='bitacora'?'act':''}" title="${L('General: cuenta, idioma, personas, bitácora','General: account, language, people, log')}"><img src="logo.png" alt="" onerror="this.style.display='none'"><span>Panel FMP</span></button><span class="quien">${esc(S.yo?.nombre||'')}</span>${botonIdioma()}</header>
+  <div class="tope"><header><button id="irGeneral" class="marca ${S.vista==='general'||S.vista==='bitacora'?'act':''}" title="${L('General: cuenta, idioma, personas, bitácora','General: account, language, people, log')}"><img src="logo.png" alt="FMP"><span>Panel</span></button><span class="quien">${esc(S.yo?.nombre||'')}</span>${botonIdioma()}</header>
   ${['dueno','admin','negocio','lectura'].includes(S.rol)?`<div class="modulos"><button data-m="fin" class="${esVentas()||esProv()||S.vista==='general'||S.vista==='bitacora'?'':'act'}">${L('Finanzas','Finances')}</button><button data-m="ventas" class="${esVentas()?'act':''}">${L('Ventas','Sales')}</button><button data-m="prov" class="${esProv()?'act':''}">${L('Proveedores','Suppliers')}</button></div>`:''}</div>
   <main>${avisosBanco().map(a=>`<div class="avisoBanco ${a.nivel}"><span>⚠️ ${esc(a.texto)}</span><span class="btns" style="margin:0">${a.boton==='reintentar'?`<button class="btn s mini abReintentar">↻ ${L('Actualizar','Refresh')}</button>`:''}<button class="btn p mini abReconectar" data-item="${esc(a.item)}">${L('Reconectar','Reconnect')}</button></span></div>`).join('')}${contenido}</main>
   <nav>${esProv()?`${b('p_lista',L('Proveedores','Suppliers'))}${b('p_pedidos',L('Pedidos','Orders'),(S.prov?.pedidos||[]).filter(o=>!['recibido','cancelado'].includes(o.estado)).length)}${b('p_reabastecer',L('Reabastecer','Restock'))}${b('p_ajustes',L('Ajustes','Settings'))}`:esVentas()?`${b('v_resumen',L('Ventas','Sales'))}${b('v_ordenes',L('Órdenes','Orders'))}${b('v_productos',L('Productos','Products'))}${b('v_taxes','Taxes',(S.shop?.ords||[]).filter(ksSinTax).length)}${b('v_ajustes',L('Ajustes','Settings'))}`:`${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Movimientos','Transactions'))}${b('reportes',L('Reportes','Reports'))}${b('deudas',L('Deudas','Debts'))}${b('suscripciones',L('Suscripciones','Subscriptions'),pendSus)}${b('ajustes',L('Ajustes','Settings'))}`}</nav>`;
