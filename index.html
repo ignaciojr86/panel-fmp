@@ -19,6 +19,9 @@
   header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.2px;flex:1}
   header .quien{font-size:12px;opacity:.85}
   header button{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:8px;padding:6px 10px;font-size:13px}
+  .modulos{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--gris3);padding:6px 10px}
+  .modulos button{flex:1;border:0;background:var(--gris1);color:var(--gris7);border-radius:8px;padding:8px;font-weight:600;font-size:13px}
+  .modulos button.act{background:var(--rojo);color:#fff}
   .avisoBanco{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
   .avisoBanco.rojo{background:#FDECEE;border:1px solid #F3B5BE;color:#7A0A1C} .avisoBanco.amarillo{background:#FFF4D6;border:1px solid #F0D48A;color:#6B4700}
   #irAjustes{display:flex;align-items:center;padding:6px 8px} #irAjustes svg{width:20px;height:20px} #irAjustes.act{background:rgba(255,255,255,.35)}
@@ -281,21 +284,28 @@ function marco(contenido){
     deudas:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
     suscripciones:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
     cancelar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+    v_resumen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>',
+    v_ordenes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>',
+    v_productos:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/></svg>',
+    v_taxes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>',
     ajustes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'
   };
   const b=(v,t,n)=>`<button data-v="${v}" class="${S.vista===v?'act':''}">${ico[v]}${t}${n?`<span class="burbuja">${n}</span>`:''}</button>`;
   return `
   <header><h1>Panel FMP</h1><span class="quien">${esc(S.yo?.nombre||'')}</span>${botonIdioma()}<button id="irAjustes" class="${S.vista==='ajustes'||S.vista==='bitacora'?'act':''}" title="${L('Ajustes','Settings')}" aria-label="${L('Ajustes','Settings')}">${ico.ajustes}</button></header>
+  ${['dueno','admin','negocio','lectura'].includes(S.rol)?`<div class="modulos"><button data-m="fin" class="${esVentas()?'':'act'}">${L('Finanzas','Finances')}</button><button data-m="ventas" class="${esVentas()?'act':''}">${L('Ventas · Shopify','Sales · Shopify')}</button></div>`:''}
   <main>${avisosBanco().map(a=>`<div class="avisoBanco ${a.nivel}"><span>⚠️ ${esc(a.texto)}</span><span class="btns" style="margin:0">${a.boton==='reintentar'?`<button class="btn s mini abReintentar">↻ ${L('Actualizar','Refresh')}</button>`:''}<button class="btn p mini abReconectar" data-item="${esc(a.item)}">${L('Reconectar','Reconnect')}</button></span></div>`).join('')}${contenido}</main>
-  <nav>${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Movimientos','Transactions'))}${b('reportes',L('Reportes','Reports'))}${b('deudas',L('Deudas','Debts'))}${b('suscripciones',L('Suscripciones','Subscriptions'),pendSus)}</nav>`;
+  <nav>${esVentas()?`${b('v_resumen',L('Ventas','Sales'))}${b('v_ordenes',L('Órdenes','Orders'))}${b('v_productos',L('Productos','Products'))}${b('v_taxes','Taxes',(S.shop?.ords||[]).filter(ksSinTax).length)}`:`${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Movimientos','Transactions'))}${b('reportes',L('Reportes','Reports'))}${b('deudas',L('Deudas','Debts'))}${b('suscripciones',L('Suscripciones','Subscriptions'),pendSus)}`}</nav>`;
 }
 
 function pintar(){
   if(S.vista==='recurrentes'||S.vista==='cancelar') S.vista='suscripciones';
-  const vistas={bitacora:vBitacora,tabla:vTabla,revisar:vRevisar,reportes:vReportes,deudas:vDeudas,suscripciones:vSuscripciones,recurrentes:vSuscripciones,cancelar:vSuscripciones,ajustes:vAjustes};
+  const vistas={bitacora:vBitacora,tabla:vTabla,revisar:vRevisar,reportes:vReportes,deudas:vDeudas,suscripciones:vSuscripciones,recurrentes:vSuscripciones,cancelar:vSuscripciones,ajustes:vAjustes,v_resumen:vVResumen,v_ordenes:vVOrdenes,v_productos:vVProductos,v_taxes:vVTaxes};
+  if(esVentas()&&!S.shop?.cargado&&!S._cargandoShop){ S._cargandoShop=true; cargarShopify().then(()=>{S._cargandoShop=false;pintar();}).catch(e=>{S._cargandoShop=false;toast('Error: '+e.message);}); }
   $app.innerHTML = marco(vistas[S.vista]());
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.vista=b.dataset.v;pintar();scrollTo(0,0);});
   document.getElementById('irAjustes').onclick=()=>{S.vista='ajustes';pintar();scrollTo(0,0);};
+  document.querySelectorAll('.modulos button').forEach(b=>b.onclick=()=>{ if(b.dataset.m==='ventas'){ S.vistaFin=esVentas()?S.vistaFin:S.vista; S.vista=S.vistaVentas||'v_resumen'; } else { S.vistaVentas=esVentas()?S.vista:S.vistaVentas; S.vista=S.vistaFin||'revisar'; } pintar(); scrollTo(0,0); });
   document.querySelector('header .btnIdioma').onclick=e=>cambiarIdioma(e.currentTarget.dataset.lang);
   enganchar[S.vista]?.();
   document.querySelectorAll('.abReconectar').forEach(b=>b.onclick=()=>abrirPlaid(b.dataset.item));
@@ -864,6 +874,11 @@ function vAjustes(){
     <div class="btns"><button class="btn p" id="conectar">+ ${L('Conectar banco o tarjeta','Connect bank or card')}</button>${S.conex.length?`<button class="btn s" id="syncAhora">${L('Actualizar ahora','Refresh now')}</button>`:''}</div>
     <p class="chico">${L('Conecta una por una: Peoples Bank, Amex, Capital One, Synchrony, PayPal y Wells Fargo. Tu contraseña la recibe el banco a través de Plaid; el panel nunca la ve.','Connect them one by one: Peoples Bank, Amex, Capital One, Synchrony, PayPal and Wells Fargo. Your password goes to the bank through Plaid; the panel never sees it.')}</p>
   </div>`:''}
+  ${['dueno','admin'].includes(S.rol)?`<div class="tarjeta">
+    <h3>${L('Historial de Shopify','Shopify history')}</h3>
+    <p class="chico">${L('Shopify solo le da al panel los últimos 60 días de órdenes. Para traer todo tu historial: en Shopify ve a Orders → Export → "All orders" → "CSV for Excel" y sube aquí el archivo que te llega. Las órdenes que ya estén en el panel no se duplican.','Shopify only gives the panel the last 60 days of orders. To bring in your full history: in Shopify go to Orders → Export → "All orders" → "CSV for Excel" and upload the file here. Orders already in the panel are not duplicated.')}</p>
+    <input type="file" id="csvShopify" accept=".csv,text/csv"><div class="chico" id="csvShopifyMsg"></div>
+  </div>`:''}
   <div class="tarjeta">
     <h3>${L('Mis cuentas','My accounts')}</h3>
     <table>${S.cuentas.map(c=>`<tr><td>${esc(cuentaN(c))}<div class="chico">${esc(c.institucion)}${c.ultimos4?' · …'+esc(c.ultimos4):''}</div></td><td class="r"><span class="chip ${c.ambito==='negocio'?'negocio':'personal'}">${ambN(c.ambito)}</span><div class="chico">${c.conexion==='plaid'?L('Automática','Automatic'):'Manual'}</div></td></tr>`).join('')}</table>
@@ -919,6 +934,23 @@ async function abrirPlaid(itemId){
   }catch(e){ toast(e.message); }
 }
 enganchar.ajustes=()=>{
+  document.getElementById('csvShopify')?.addEventListener('change',async e=>{
+    const f=e.target.files[0]; if(!f) return; const msg=document.getElementById('csvShopifyMsg');
+    msg.textContent=L('Leyendo archivo…','Reading file…');
+    try{
+      const {ordenes,lineas}=leerCsvShopify(await f.text());
+      if(!ordenes.length) throw new Error(L('No encontré órdenes en el archivo. ¿Es la exportación de órdenes de Shopify?','No orders found. Is this the Shopify order export?'));
+      let tot={ordenes:0,lineas:0};
+      for(let i=0;i<ordenes.length;i+=300){
+        const lote=ordenes.slice(i,i+300), ids=new Set(lote.map(o=>o.id));
+        msg.textContent=L(`Subiendo ${Math.min(i+300,ordenes.length)} de ${ordenes.length}…`,`Uploading ${Math.min(i+300,ordenes.length)} of ${ordenes.length}…`);
+        const {data,error}=await sb.rpc('importar_shopify',{p_ordenes:lote,p_lineas:lineas.filter(l=>ids.has(l.orden_id))});
+        if(error) throw error; tot.ordenes+=data.ordenes; tot.lineas+=data.lineas;
+      }
+      msg.textContent=L(`Listo: ${tot.ordenes} órdenes nuevas de ${ordenes.length} en el archivo (las demás ya estaban).`,`Done: ${tot.ordenes} new orders out of ${ordenes.length} in the file (the rest were already there).`);
+      S.shop=null; toast(L('Historial de Shopify cargado','Shopify history loaded'));
+    }catch(err){ msg.textContent='Error: '+(err.message||err); }
+  });
   const guardarRes=async(c)=>{ const {error}=await sb.from('configuracion').update(c).eq('id',1); if(error) return toast('Error: '+error.message); Object.assign(S.conf,c); toast(L('Guardado','Saved')); };
   document.getElementById('resActivo')?.addEventListener('change',e=>guardarRes({resumen_activo:e.target.checked}));
   document.getElementById('resHora')?.addEventListener('change',e=>guardarRes({resumen_hora:+e.target.value}));
@@ -975,6 +1007,200 @@ enganchar.ajustes=()=>{
 };
 
 // ---------- inicio ----------
+// =================== MÓDULO VENTAS (Shopify) ===================
+const VISTAS_VENTAS=['v_resumen','v_ordenes','v_productos','v_taxes'];
+const esVentas=()=>VISTAS_VENTAS.includes(S.vista);
+async function cargarShopify(){
+  const traer=async(t,sel='*')=>{let out=[],d=0;while(true){const r=await sb.from(t).select(sel).range(d,d+999);if(r.error||!r.data)break;out=out.concat(r.data);if(r.data.length<1000)break;d+=1000;}return out;};
+  const [ords,lins,vars,prods,nex,info]=await Promise.all([traer('shopify_ordenes'),traer('shopify_lineas'),traer('shopify_variantes'),traer('shopify_productos'),traer('nexus_estados'),sb.rpc('shopify_info')]);
+  S.shop={ords:ords.filter(o=>!o.prueba),lins,vars,prods,nex,info:(info.data||[])[0]||null,cargado:true};
+}
+async function llamarShopify(body){
+  const r=await sb.functions.invoke('shopify',{body});
+  if(r.error){ let msg=r.error.message; try{ const j=await r.error.context.json(); msg=j.error||msg; }catch(_){} return {error:msg}; }
+  if(r.data?.error) return {error:r.data.error};
+  return {data:r.data};
+}
+const CANALES={app:['App móvil','Mobile app'],web:['Página web','Website'],tienda:['Tienda (POS)','Store (POS)'],manual:['Manual','Manual']};
+const canalN=c=>L(...(CANALES[c]||[c,c]));
+const ventaDe=o=>(+o.subtotal||0)+(+o.envio||0);            // venta sin impuesto
+const validas=()=>(S.shop?.ords||[]).filter(o=>!o.cancelada);
+const hoyCT=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
+const fechaCT=o=>new Date(o.fecha).toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
+function rangoVentas(p){
+  const h=hoyCT(), y=+h.slice(0,4), m=+h.slice(5,7);
+  const pad=n=>String(n).padStart(2,'0');
+  if(p==='mes') return [`${y}-${pad(m)}-01`,h];
+  if(p==='mesant'){const yy=m===1?y-1:y, mm=m===1?12:m-1; return [`${yy}-${pad(mm)}-01`,`${yy}-${pad(mm)}-31`];}
+  if(p==='30'){const d=new Date(Date.now()-29*864e5).toLocaleDateString('en-CA',{timeZone:'America/Chicago'}); return [d,h];}
+  if(p==='anio') return [`${y}-01-01`,h];
+  return ['2000-01-01',h];
+}
+function cabeceraVentas(){
+  const i=S.shop?.info; const desde=i?.desde?fechaCorta(String(i.desde).slice(0,10))+'/'+String(i.desde).slice(0,4):'—';
+  return `<div class="fila entre"><div class="chico">${esc(i?.tienda||'Shopify')} · ${L('actualizado','updated')} ${i?.ultima_sync?new Date(i.ultima_sync).toLocaleString(loc(),{dateStyle:'short',timeStyle:'short'}):'—'}</div>
+    ${['dueno','admin'].includes(S.rol)?`<button class="btn s mini" id="refrescarShop">↻ ${L('Actualizar','Refresh')}</button>`:''}</div>
+    ${i?.error?`<div class="avisoBanco rojo"><span>⚠️ ${L('Falló la última actualización de Shopify:','The last Shopify update failed:')} ${esc(i.error)}</span></div>`:''}
+    ${i?.scopes&&!/read_all_orders/.test(i.scopes)?`<div class="chico" style="margin:4px 2px 10px">ℹ️ ${L(`Shopify solo deja ver los últimos 60 días de órdenes (hay datos desde el ${desde}). Para el historial completo, sube la exportación de órdenes de Shopify en Ajustes.`,`Shopify only allows the last 60 days of orders (data since ${desde}). For full history, upload the Shopify order export in Settings.`)}</div>`:''}`;
+}
+function enganchaCabecera(){
+  document.getElementById('refrescarShop')?.addEventListener('click',async e=>{
+    const b=e.currentTarget; b.disabled=true; b.textContent='↻ '+L('Buscando…','Checking…');
+    const r=await llamarShopify({action:'sync'});
+    if(r.error){ b.disabled=false; return toast('Error: '+r.error); }
+    toast(L('Shopify al día','Shopify up to date')); await cargarShopify(); pintar();
+  });
+}
+// ----- Resumen de ventas -----
+function vVResumen(){
+  if(!S.shop?.cargado) return `<div class="vacio">${L('Cargando…','Loading…')}</div>`;
+  const p=S.vper||'mes', [d,h]=rangoVentas(p);
+  const os=validas().filter(o=>{const f=fechaCT(o);return f>=d&&f<=h;});
+  const venta=os.reduce((a,o)=>a+ventaDe(o),0), tax=os.reduce((a,o)=>a+(+o.impuesto||0),0), reemb=os.reduce((a,o)=>a+(+o.reembolsado||0),0);
+  const porCanal={}; os.forEach(o=>{const c=porCanal[o.canal]||(porCanal[o.canal]={n:0,v:0});c.n++;c.v+=ventaDe(o);});
+  const ids=new Set(os.map(o=>o.id)); const lin=S.shop.lins.filter(l=>ids.has(l.orden_id));
+  const vari=new Map(S.shop.vars.map(v=>[v.id,v]));
+  const porProd={}; lin.forEach(l=>{const k=l.variante_id||l.titulo;const x=porProd[k]||(porProd[k]={t:l.titulo,u:0,v:0,c:0,sinCosto:false});x.u+=+l.cantidad||0;x.v+=(+l.precio||0)*(+l.cantidad||0)-(+l.descuento||0);const va=vari.get(l.variante_id);if(va?.costo!=null)x.c+=(+va.costo)*(+l.cantidad||0);else x.sinCosto=true;});
+  const top=Object.values(porProd).sort((a,b)=>b.v-a.v).slice(0,10);
+  const porEstado={}; os.forEach(o=>{const k=o.pais==='US'?o.estado_dest:(o.pais||'?');const x=porEstado[k]||(porEstado[k]={n:0,v:0});x.n++;x.v+=ventaDe(o);});
+  const est=Object.entries(porEstado).sort((a,b)=>b[1].v-a[1].v).slice(0,10);
+  const max=Math.max(1,...Object.values(porCanal).map(c=>c.v));
+  const pers=[['mes',L('Este mes','This month')],['mesant',L('Mes pasado','Last month')],['30',L('30 días','30 days')],['anio',L('Este año','This year')],['todo',L('Todo','All')]];
+  return `<h2>${L('Ventas','Sales')}</h2>${cabeceraVentas()}
+  <div class="filtros" id="vPer">${pers.map(([k,t])=>`<button data-p="${k}" class="${p===k?'act':''}">${t}</button>`).join('')}</div>
+  <div class="tarjeta"><div class="kpis">
+    <div class="kpi"><div class="l">${L('Ventas (sin impuesto)','Sales (before tax)')}</div><div class="v">${dinero(venta)}</div></div>
+    <div class="kpi"><div class="l">${L('Órdenes','Orders')}</div><div class="v">${os.length}</div></div>
+    <div class="kpi"><div class="l">${L('Ticket promedio','Average order')}</div><div class="v">${dinero(os.length?venta/os.length:0)}</div></div>
+    <div class="kpi"><div class="l">${L('Impuesto cobrado','Tax collected')}</div><div class="v">${dinero(tax)}</div></div>
+  </div>${reemb?`<div class="chico">${L('Reembolsos en el periodo:','Refunds in period:')} ${dinero(reemb)}</div>`:''}</div>
+  <h3 style="margin:14px 2px 8px">${L('Por canal','By channel')}</h3><div class="tarjeta">
+  ${Object.entries(porCanal).sort((a,b)=>b[1].v-a[1].v).map(([c,x])=>`<div style="margin:6px 0"><div class="fila entre"><span>${canalN(c)} <span class="chico">· ${x.n} ${L('órdenes','orders')}</span></span><strong>${dinero(x.v)}</strong></div><div class="barra" style="background:var(--gris1)"><i style="width:${x.v/max*100}%;background:var(--rojo)"></i></div></div>`).join('')||`<div class="chico">${L('Sin ventas en este periodo.','No sales in this period.')}</div>`}</div>
+  <h3 style="margin:14px 2px 8px">${L('Productos más vendidos','Top products')}</h3><div class="tarjeta"><table>
+  <tr><th>${L('Producto','Product')}</th><th class="r">${L('Pzas','Units')}</th><th class="r">${L('Venta','Sales')}</th><th class="r">${L('Ganancia','Profit')}</th></tr>
+  ${top.map(x=>`<tr><td>${esc(x.t)}</td><td class="r">${x.u}</td><td class="r">${dinero(x.v)}</td><td class="r">${x.sinCosto&&!x.c?'<span class="chico">'+L('sin costo','no cost')+'</span>':dinero(x.v-x.c)}</td></tr>`).join('')}</table>
+  <div class="chico" style="margin-top:4px">${L('Ganancia = venta − costo por pieza que tienes en Shopify ("Cost per item"). No incluye envío ni comisiones.','Profit = sales − the cost per item set in Shopify. Excludes shipping and fees.')}</div></div>
+  <h3 style="margin:14px 2px 8px">${L('Por estado','By state')}</h3><div class="tarjeta"><table>${est.map(([k,x])=>`<tr><td>${esc(k)}</td><td class="r chico">${x.n} ${L('órdenes','orders')}</td><td class="r">${dinero(x.v)}</td></tr>`).join('')}</table></div>`;
+}
+enganchar.v_resumen=()=>{enganchaCabecera();document.querySelectorAll('#vPer button').forEach(b=>b.onclick=()=>{S.vper=b.dataset.p;pintar();});};
+// ----- Órdenes -----
+function tasaKS(){ // tasa de Kansas por código postal y ciudad, sacada de las órdenes que sí cobraron
+  const zip={},ciudad={};
+  validas().filter(o=>o.estado_dest==='KS'&&+o.impuesto>0).forEach(o=>{const t=(o.impuestos_detalle||[]).reduce((a,x)=>a+(+x.tasa||0),0); if(!t) return; if(o.zip) zip[String(o.zip).slice(0,5)]=t; if(o.ciudad) ciudad[o.ciudad.toLowerCase()]=t;});
+  return o=>{const z=zip[String(o.zip||'').slice(0,5)]; if(z) return {tasa:z,fuente:'zip'}; const c=ciudad[(o.ciudad||'').toLowerCase()]; if(c) return {tasa:c,fuente:'ciudad'}; return {tasa:0.065,fuente:'estatal'};};
+}
+const ksSinTax=o=>o.estado_dest==='KS'&&o.pais==='US'&&!o.cancelada&&!(+o.impuesto>0)&&(+o.subtotal>0);
+function vVOrdenes(){
+  if(!S.shop?.cargado) return `<div class="vacio">${L('Cargando…','Loading…')}</div>`;
+  const f=S.vfil||'todas', q=(S.vq||'').toLowerCase();
+  let os=[...S.shop.ords].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  if(f==='ks') os=os.filter(ksSinTax); else if(f!=='todas') os=os.filter(o=>o.canal===f);
+  if(q) os=os.filter(o=>(o.nombre+' '+(o.ciudad||'')+' '+(o.estado_dest||'')).toLowerCase().includes(q));
+  const nKs=S.shop.ords.filter(ksSinTax).length;
+  return `<h2>${L('Órdenes','Orders')}</h2>${cabeceraVentas()}
+  <div class="filtros" id="vFil">${[['todas',L('Todas','All')],['app',canalN('app')],['web',canalN('web')],['tienda',canalN('tienda')],['ks',`⚠️ ${L('Kansas sin tax','Kansas no tax')} (${nKs})`]].map(([k,t])=>`<button data-f="${k}" class="${f===k?'act':''}">${t}</button>`).join('')}</div>
+  <input type="search" id="vQ" placeholder="${L('Buscar # de orden, ciudad o estado…','Search order #, city or state…')}" value="${esc(S.vq||'')}" style="margin-bottom:8px">
+  <div class="tarjeta"><table>
+  <tr><th>${L('Orden','Order')}</th><th>${L('Destino','Ship to')}</th><th class="r">${L('Venta','Sales')}</th><th class="r">Tax</th></tr>
+  ${os.slice(0,300).map(o=>`<tr${o.cancelada?' style="opacity:.5;text-decoration:line-through"':''}><td><strong>${esc(o.nombre)}</strong><div class="chico">${fechaCorta(fechaCT(o))} · ${canalN(o.canal)}</div></td><td>${esc(o.ciudad||'')}${o.estado_dest?', '+esc(o.estado_dest):''}${o.pais&&o.pais!=='US'?' '+esc(o.pais):''}</td><td class="r">${dinero(ventaDe(o))}</td><td class="r">${ksSinTax(o)?'<span class="chip pend">⚠️ $0</span>':dinero(+o.impuesto||0)}</td></tr>`).join('')}
+  </table>${os.length>300?`<div class="chico">${L('Mostrando 300 de','Showing 300 of')} ${os.length}</div>`:''}${!os.length?`<div class="vacio">${L('Sin órdenes.','No orders.')}</div>`:''}</div>`;
+}
+enganchar.v_ordenes=()=>{enganchaCabecera();document.querySelectorAll('#vFil button').forEach(b=>b.onclick=()=>{S.vfil=b.dataset.f;pintar();});const i=document.getElementById('vQ');i.oninput=()=>{S.vq=i.value;clearTimeout(S._vqT);S._vqT=setTimeout(()=>{pintar();const j=document.getElementById('vQ');j.focus();j.setSelectionRange(j.value.length,j.value.length);},300);};};
+// ----- Productos -----
+function vVProductos(){
+  if(!S.shop?.cargado) return `<div class="vacio">${L('Cargando…','Loading…')}</div>`;
+  const todos=!!S.vtodos, q=(S.vpq||'').toLowerCase();
+  const pm=new Map(S.shop.prods.map(p=>[p.id,p]));
+  const hace90=new Date(Date.now()-90*864e5).toISOString();
+  const ids=new Set(validas().filter(o=>o.fecha>=hace90).map(o=>o.id));
+  const vend={}; S.shop.lins.filter(l=>ids.has(l.orden_id)).forEach(l=>{vend[l.variante_id]=(vend[l.variante_id]||0)+(+l.cantidad||0);});
+  let vs=S.shop.vars.map(v=>({...v,p:pm.get(v.producto_id)})).filter(v=>v.p&&(todos||v.p.estado==='ACTIVE'));
+  if(q) vs=vs.filter(v=>(v.p.titulo+' '+(v.sku||'')+' '+(v.p.proveedor||'')).toLowerCase().includes(q));
+  vs.sort((a,b)=>(vend[b.id]||0)-(vend[a.id]||0)||a.p.titulo.localeCompare(b.p.titulo));
+  const bajos=vs.filter(v=>v.p.estado==='ACTIVE'&&v.inventario!=null&&v.inventario<=2).length;
+  const valorInv=vs.filter(v=>v.p.estado==='ACTIVE').reduce((a,v)=>a+(Math.max(0,+v.inventario||0)*(+v.costo||0)),0);
+  return `<h2>${L('Productos','Products')}</h2>${cabeceraVentas()}
+  <div class="tarjeta"><div class="kpis">
+    <div class="kpi"><div class="l">${L('Productos activos','Active products')}</div><div class="v">${S.shop.prods.filter(p=>p.estado==='ACTIVE').length}</div></div>
+    <div class="kpi"><div class="l">${L('Inventario a costo','Inventory at cost')}</div><div class="v">${dinero(valorInv)}</div></div>
+    <div class="kpi"><div class="l">${L('Con 2 o menos','2 or fewer left')}</div><div class="v ${bajos?'neg':''}">${bajos}</div></div>
+  </div></div>
+  <div class="fila" style="gap:8px;margin-bottom:8px"><input type="search" id="vPQ" placeholder="${L('Buscar producto, SKU o proveedor…','Search product, SKU or vendor…')}" value="${esc(S.vpq||'')}"><label class="chico" style="white-space:nowrap"><input type="checkbox" id="vTodos" ${todos?'checked':''}> ${L('Ver borradores','Show drafts')}</label></div>
+  <div class="tarjeta"><table>
+  <tr><th>${L('Producto','Product')}</th><th class="r">${L('Precio','Price')}</th><th class="r">${L('Margen','Margin')}</th><th class="r">${L('Hay','Stock')}</th><th class="r">${L('Vendidas 90d','Sold 90d')}</th></tr>
+  ${vs.map(v=>{const mg=(+v.precio>0&&v.costo!=null)?((v.precio-v.costo)/v.precio*100):null;return `<tr><td>${esc(v.p.titulo)}${v.titulo&&v.titulo!=='Default Title'?` <span class="chico">· ${esc(v.titulo)}</span>`:''}<div class="chico">${esc(v.sku||'')}${v.p.proveedor?' · '+esc(v.p.proveedor):''}${v.p.estado!=='ACTIVE'?' · '+L('borrador','draft'):''}</div></td><td class="r">${dinero(+v.precio||0)}</td><td class="r">${mg==null?'<span class="chico">'+L('sin costo','no cost')+'</span>':mg.toFixed(0)+'%'}</td><td class="r">${v.inventario!=null&&v.inventario<=2&&v.p.estado==='ACTIVE'?`<span class="chip pend">${v.inventario}</span>`:(v.inventario??'—')}</td><td class="r">${vend[v.id]||0}</td></tr>`;}).join('')}
+  </table></div>`;
+}
+enganchar.v_productos=()=>{enganchaCabecera();document.getElementById('vTodos').onchange=e=>{S.vtodos=e.target.checked;pintar();};const i=document.getElementById('vPQ');i.oninput=()=>{S.vpq=i.value;clearTimeout(S._vpT);S._vpT=setTimeout(()=>{pintar();const j=document.getElementById('vPQ');j.focus();j.setSelectionRange(j.value.length,j.value.length);},300);};};
+// ----- Taxes: Kansas por trimestre + límites por estado -----
+function trimestres(){const h=hoyCT(),y=+h.slice(0,4),q=Math.floor((+h.slice(5,7)-1)/3)+1;const out=[];let yy=y,qq=q;for(let i=0;i<6;i++){out.push([yy,qq]);qq--;if(!qq){qq=4;yy--;}}return out;}
+function vVTaxes(){
+  if(!S.shop?.cargado) return `<div class="vacio">${L('Cargando…','Loading…')}</div>`;
+  const tri=trimestres(); const [ty,tq]=S.vtri||tri[0];
+  const d=`${ty}-${String((tq-1)*3+1).padStart(2,'0')}-01`, h=`${ty}-${String(tq*3).padStart(2,'0')}-31`;
+  const ks=validas().filter(o=>o.estado_dest==='KS'&&o.pais==='US').filter(o=>{const f=fechaCT(o);return f>=d&&f<=h;});
+  const tasa=tasaKS();
+  const ventas=ks.reduce((a,o)=>a+ventaDe(o),0), cobrado=ks.reduce((a,o)=>a+(+o.impuesto||0),0);
+  const sin=ks.filter(ksSinTax).map(o=>{const t=tasa(o);return {...o,tasaEst:t.tasa,fuente:t.fuente,est:Math.round((+o.subtotal||0)*t.tasa*100)/100};});
+  const estimado=sin.reduce((a,o)=>a+o.est,0);
+  const jur={}; ks.forEach(o=>(o.impuestos_detalle||[]).forEach(x=>{jur[x.titulo]=(jur[x.titulo]||0)+(+x.monto||0);}));
+  const porCanal={}; ks.forEach(o=>{const c=porCanal[o.canal]||(porCanal[o.canal]={n:0,v:0,t:0});c.n++;c.v+=ventaDe(o);c.t+=+o.impuesto||0;});
+  // límites por estado
+  const hace12=new Date(Date.now()-365*864e5).toISOString(), anio=hoyCT().slice(0,4);
+  const ag={}; validas().filter(o=>o.pais==='US'&&o.estado_dest).forEach(o=>{const a=ag[o.estado_dest]||(ag[o.estado_dest]={v12:0,n12:0,va:0,na:0});if(o.fecha>=hace12){a.v12+=ventaDe(o);a.n12++;}if(fechaCT(o).startsWith(anio)){a.va+=ventaDe(o);a.na++;}});
+  const filas=S.shop.nex.map(e=>{const a=ag[e.codigo]||{v12:0,n12:0,va:0,na:0};const v=Math.max(a.v12,a.va),n=Math.max(a.n12,a.na);
+    const pv=e.umbral_ventas?v/e.umbral_ventas:0, pn=e.umbral_transacciones?n/e.umbral_transacciones:0;
+    const pct=e.regla==='ambos'?Math.min(pv,pn):e.regla==='cualquiera'?Math.max(pv,pn):pv;return {...e,v,n,pct};});
+  const verTodos=!!S.vnexTodos;
+  const lista=filas.filter(f=>!f.sin_impuesto&&(verTodos||f.v>0||f.presencia_fisica)).sort((a,b)=>(b.presencia_fisica-a.presencia_fisica)||b.pct-a.pct);
+  const color=p=>p>=1?'var(--rojo)':p>=.9?'var(--rojo)':p>=.7?'#E0A800':'var(--verde)';
+  return `<h2>${L('Taxes','Taxes')}</h2>${cabeceraVentas()}
+  <h3 style="margin:10px 2px 8px">${L('Kansas — reporte del trimestre','Kansas — quarterly report')}</h3>
+  <div class="filtros" id="vTri">${tri.map(([y,q])=>`<button data-t="${y}-${q}" class="${y===ty&&q===tq?'act':''}">Q${q} ${y}</button>`).join('')}</div>
+  <div class="tarjeta"><div class="kpis">
+    <div class="kpi"><div class="l">${L('Ventas en Kansas','Kansas sales')}</div><div class="v">${dinero(ventas)}</div></div>
+    <div class="kpi"><div class="l">${L('Tax cobrado','Tax collected')}</div><div class="v">${dinero(cobrado)}</div></div>
+    <div class="kpi"><div class="l">${L('Tax que no se cobró (estimado)','Tax not collected (estimate)')}</div><div class="v ${estimado?'neg':''}">${dinero(estimado)}</div></div>
+    <div class="kpi"><div class="l">${L('Total a reportar (aprox.)','Total to report (approx.)')}</div><div class="v">${dinero(cobrado+estimado)}</div></div>
+  </div>
+  <div class="chico">${L(`${ks.length} órdenes a Kansas en el trimestre. Ventas = productos + envío, sin impuesto. El estimado usa la tasa de la misma ciudad o código postal de otras órdenes que sí cobraron; si no hay, usa solo la tasa estatal de 6.5% (la real puede ser mayor por impuestos locales).`,`${ks.length} orders to Kansas this quarter. Sales = products + shipping, before tax. The estimate uses the rate from other taxed orders in the same city or ZIP; otherwise only the 6.5% state rate (the real rate may be higher due to local taxes).`)}</div></div>
+  ${Object.keys(porCanal).length?`<div class="tarjeta"><table><tr><th>${L('Canal','Channel')}</th><th class="r">${L('Órdenes','Orders')}</th><th class="r">${L('Ventas','Sales')}</th><th class="r">Tax</th></tr>${Object.entries(porCanal).map(([c,x])=>`<tr><td>${canalN(c)}</td><td class="r">${x.n}</td><td class="r">${dinero(x.v)}</td><td class="r">${dinero(x.t)}</td></tr>`).join('')}</table></div>`:''}
+  ${Object.keys(jur).length?`<div class="tarjeta"><div class="chico" style="margin-bottom:4px">${L('Tax cobrado por jurisdicción (como lo pide el formulario)','Tax collected by jurisdiction (as the return asks)')}</div><table>${Object.entries(jur).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${dinero(v)}</td></tr>`).join('')}</table></div>`:''}
+  ${sin.length?`<div class="tarjeta"><div style="font-weight:700;margin-bottom:4px">⚠️ ${L('Órdenes a Kansas sin tax','Kansas orders with no tax')} (${sin.length})</div><table>${sin.map(o=>`<tr><td>${esc(o.nombre)}<div class="chico">${fechaCorta(fechaCT(o))} · ${canalN(o.canal)} · ${esc(o.ciudad||'')}</div></td><td class="r">${dinero(+o.subtotal||0)}<div class="chico">${(o.tasaEst*100).toFixed(2)}% ${({zip:L('(por ZIP)','(by ZIP)'),ciudad:L('(por ciudad)','(by city)'),estatal:L('(solo estatal)','(state only)')})[o.fuente]}</div></td><td class="r"><strong>${dinero(o.est)}</strong></td></tr>`).join('')}</table></div>`:''}
+  <p class="chico" style="margin:6px 2px 0">${L('Kansas te asigna la frecuencia (tú declaras cada 3 meses). Confirma las cifras antes de declarar; esto es una guía, no asesoría fiscal.','Kansas assigns your filing frequency (you file quarterly). Double-check figures before filing; this is guidance, not tax advice.')}</p>
+  <h3 style="margin:18px 2px 8px">${L('¿En qué estados ya debo cobrar tax?','Which states do I owe tax in?')}</h3>
+  <div class="tarjeta"><div class="chico">${L('Ventas de los últimos 12 meses (o del año actual, lo que sea mayor) contra el límite de cada estado. Al llegar al 100% hay que registrarse en ese estado y empezar a cobrar. Aviso en el correo de las 8 pm al pasar 70% y 90%. Solo cuenta ventas de Shopify; si vendes en Amazon u otro lado, esas también cuentan.','Sales over the last 12 months (or the current year, whichever is higher) against each state\'s threshold. At 100% you must register in that state and start collecting. The 8 pm email warns you at 70% and 90%. Only Shopify sales are counted; Amazon or other channels also count.')}</div></div>
+  ${lista.map(f=>`<div class="tarjeta"><div class="fila entre"><strong>${esc(f.nombre)}</strong><span class="chico">${f.presencia_fisica?`<span class="chip ok">${L('Ya registrado','Registered')}</span>`:(f.pct*100).toFixed(1)+'%'}</span></div>
+    <div class="chico">${dinero(f.v)} ${L('de','of')} ${dinero(f.umbral_ventas||0)}${f.umbral_transacciones?` · ${f.n} ${L('de','of')} ${f.umbral_transacciones} ${L('órdenes','orders')} (${f.regla==='ambos'?L('se necesitan las dos','both needed'):L('cualquiera de las dos','either one')})`:''}${f.nota?' · '+esc(f.nota):''}</div>
+    ${f.presencia_fisica?'':`<div class="barra" style="background:var(--gris1);margin-top:6px"><i style="width:${Math.min(f.pct*100,100)}%;background:${color(f.pct)}"></i></div>`}</div>`).join('')}
+  <label class="chico" style="display:block;margin:6px 2px"><input type="checkbox" id="vNexTodos" ${verTodos?'checked':''}> ${L('Ver todos los estados (incluye donde no has vendido)','Show all states (including ones with no sales)')}</label>
+  <p class="chico" style="margin:6px 2px">${L('Estados sin sales tax: Delaware, Montana, New Hampshire y Oregon. Límites revisados en diciembre 2026; pueden cambiar.','States with no sales tax: Delaware, Montana, New Hampshire and Oregon. Thresholds reviewed December 2026; they can change.')}</p>`;
+}
+enganchar.v_taxes=()=>{enganchaCabecera();document.querySelectorAll('#vTri button').forEach(b=>b.onclick=()=>{S.vtri=b.dataset.t.split('-').map(Number);pintar();});document.getElementById('vNexTodos').onchange=e=>{S.vnexTodos=e.target.checked;pintar();};};
+
+// Lee la exportación de órdenes de Shopify (CSV): una fila por producto, los datos de la orden van en la primera fila
+function parseCSV(t){const rows=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++;}else q=false;}else c+=ch;}else if(ch==='"')q=true;else if(ch===','){r.push(c);c='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);rows.push(r);r=[];c='';}else c+=ch;}if(c!==''||r.length){r.push(c);rows.push(r);}return rows;}
+function leerCsvShopify(texto){
+  const rows=parseCSV(texto.replace(/^\uFEFF/,'')); const H=rows.shift().map(h=>h.trim()); const ix=n=>H.indexOf(n);
+  const g=(r,n)=>{const i=ix(n);return i<0?'':(r[i]??'').trim();}; const nmb=v=>v===''?null:Number(v);
+  const ordenes=[],lineas=[],por=new Map();
+  rows.forEach((r,k)=>{ if(r.length<5) return; const nombre=g(r,'Name'); if(!nombre) return;
+    let o=por.get(nombre);
+    if(!o){ const idn=g(r,'Id'); const src=g(r,'Source').toLowerCase();
+      const canal=src==='pos'?'tienda':src==='web'?'web':src==='shopify_draft_order'?'manual':'app';
+      const prov=g(r,'Shipping Province')||g(r,'Billing Province'), pais=g(r,'Shipping Country')||g(r,'Billing Country');
+      const imp=[]; for(let j=1;j<=5;j++){const tn=g(r,`Tax ${j} Name`),tv=g(r,`Tax ${j} Value`); if(tn&&tv){const m=tn.match(/([\d.]+)\s*%/); imp.push({titulo:tn.replace(/\s*[\d.]+\s*%\s*$/,''),tasa:m?Number(m[1])/100:null,monto:Number(tv)});}}
+      const creado=g(r,'Created at'); const fecha=creado?new Date(creado.replace(' ','T').replace(/ ([+-]\d{2})(\d{2})$/,'$1:$2')).toISOString():null;
+      o={id:idn?`gid://shopify/Order/${idn}`:`csv:${nombre}`,nombre,fecha,canal,origen:g(r,'Source')||null,app:null,ubicacion:g(r,'Location')||null,
+        estado_dest:prov||null,pais:pais||null,ciudad:g(r,'Shipping City')||g(r,'Billing City')||null,zip:g(r,'Shipping Zip')||g(r,'Billing Zip')||null,
+        subtotal:nmb(g(r,'Subtotal')),envio:nmb(g(r,'Shipping')),descuentos:nmb(g(r,'Discount Amount')),impuesto:nmb(g(r,'Taxes')),total:nmb(g(r,'Total')),
+        reembolsado:nmb(g(r,'Refunded Amount'))||0,cancelada:!!g(r,'Cancelled at'),estado_pago:g(r,'Financial Status')||null,impuestos_detalle:imp};
+      if(!o.fecha) return; por.set(nombre,o); ordenes.push(o);
+    }
+    const qty=nmb(g(r,'Lineitem quantity')); if(qty) lineas.push({id:`csv:${o.id}:${lineas.length}`,orden_id:o.id,titulo:g(r,'Lineitem name'),sku:g(r,'Lineitem sku')||null,cantidad:qty,precio:nmb(g(r,'Lineitem price')),descuento:nmb(g(r,'Lineitem discount'))||0});
+  });
+  return {ordenes,lineas};
+}
 async function iniciar(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session) return pintarLogin();
