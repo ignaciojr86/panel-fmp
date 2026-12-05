@@ -728,7 +728,7 @@ function vDeudas(){
       ${uso!=null?`<div class="barra" style="background:var(--gris1);margin-top:6px"><i style="width:${Math.min(uso,100)}%;background:${uso>=70?'var(--rojo)':uso>=30?'#E0A800':'var(--verde)'}"></i></div><div class="chico">${L('Usas','Using')} ${uso.toFixed(0)}% ${L('de tu límite de','of your')} ${dinero(c.limite)}${EN()?' limit':''}</div>`:''}
       <div class="chico" style="margin-top:4px">${[c.apr!=null?`${L('Interés','APR')} ${(+c.apr).toFixed(2)}%`:'', c.pago_minimo!=null?`${L('Pago mínimo','Minimum')} ${dinero(c.pago_minimo)}`:'', c.dia_pago?`${L('Se paga el día','Due on day')} ${c.dia_pago}`:''].filter(Boolean).join(' · ')}</div>
       ${dif!=null&&Math.abs(dif)>=0.01&&ref<hoy?`<div class="chico" style="color:${dif<0?'var(--verde)':'var(--rojo)'}">${dif<0?L('Bajó','Down'):L('Subió','Up')} ${dinero(Math.abs(dif))} ${L('desde el','since')} ${fechaCorta(ref)}</div>`:''}
-      ${editar&&c.conexion!=='plaid'?`<button class="btn s mini editDeuda" style="margin-top:8px">${L('Actualizar datos','Update details')}</button>
+      ${editar&&(c.conexion!=='plaid'||c.apr==null)?`<button class="btn s mini editDeuda" style="margin-top:8px">${L('Actualizar datos','Update details')}</button>
       <div class="formDeuda" hidden style="margin-top:8px"><div class="filtrosHoja">
         <label class="chico">${L('Saldo que debes','Balance owed')}<input type="number" step="0.01" class="fSaldo" value="${v??''}"></label>
         <label class="chico">${L('Límite','Limit')}<input type="number" step="0.01" class="fLim" value="${c.limite??''}"></label>
