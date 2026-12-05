@@ -150,7 +150,8 @@ const $app = document.getElementById('app');
 const S = { yo:null, rol:null, vista:'revisar', filtro:'por_revisar', tx:[], cats:[], cuentas:[], rec:[], pc:[], inv:[], mes:null, buscar:'', modo:'mes', anio:null, desde:'', hasta:'', imprimirLista:false, abierta:null, tf:{desde:'',hasta:'',cuenta:'',ambito:'',cat:'',estado:'',q:''}, orden:{col:'fecha',dir:-1}, sel:new Set(), conex:[], inicio:'2026-12-01', conf:{}, lang:(()=>{try{return localStorage.getItem('fmp_lang')||'es'}catch(_){return 'es'}})() };
 
 // ---------- utilidades ----------
-const dinero = n => (n<0?'-':'') + '$' + Math.abs(+n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const _fmtDinero=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const dinero = n => (n<0?'-':'') + '$' + _fmtDinero.format(Math.abs(+n||0));
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const EN = () => S.lang==='en';
 const L = (es,en) => EN()?en:es;
@@ -759,6 +760,7 @@ function vDeudas(){
 enganchar.deudas=()=>{
   document.getElementById('verIntereses').onclick=()=>{S.vista='intereses';pintar();scrollTo(0,0);};
   document.getElementById('ecArchivo')?.addEventListener('change',e=>{ if(e.target.files.length) subirEstadosCuenta(e.target.files,document.getElementById('ecCuenta').value); });
+  document.getElementById('ecCarpeta')?.addEventListener('change',e=>{ const pdfs=[...e.target.files].filter(f=>/\.pdf$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name)); if(!pdfs.length) return toast(L('No hay PDFs en esa carpeta','No PDFs in that folder')); subirEstadosCuenta(pdfs,document.getElementById('ecCuenta').value); });
   document.querySelectorAll('.tarjeta[data-c]').forEach(el=>{
     const c=S.cuentas.find(x=>x.id==el.dataset.c);
     el.querySelector('.editDeuda')?.addEventListener('click',()=>{const f=el.querySelector('.formDeuda'); f.hidden=!f.hidden;});
@@ -802,9 +804,9 @@ function cajaEstadosCuenta(){
   const rec=recordatoriosEC();
   return `${rec.map(x=>`<div class="avisoBanco amarillo"><span>📄 ${L(`Ya debe estar el nuevo estado de cuenta de <strong>${esc(cuentaN(x.c))}</strong> (el último que subiste cerró el ${fechaCorta(x.ult)}). Descárgalo y súbelo aquí.`,`The new statement for <strong>${esc(cuentaN(x.c))}</strong> should be out (the last one closed ${fechaCorta(x.ult)}). Download it and upload it here.`)}</span></div>`).join('')}
   <div class="tarjeta"><h3>📄 ${L('Subir estado de cuenta (PDF)','Upload statement (PDF)')}</h3>
-    <p class="chico" style="margin-top:-4px">${L('Para tarjetas que Plaid no conecta (Synchrony, mystatementcard.com…). La IA lee saldo, interés cobrado, tasa, pago mínimo y movimientos. Puedes subir varios a la vez; si subes uno repetido no se duplica.','For cards Plaid cannot connect (Synchrony, mystatementcard.com…). AI reads balance, interest charged, APR, minimum payment and transactions. You can upload several at once; repeats are not duplicated.')}</p>
+    <p class="chico" style="margin-top:-4px">${L('Para tarjetas que Plaid no conecta (Synchrony, mystatementcard.com…). La IA lee saldo, interés cobrado, tasa, pago mínimo y movimientos. Puedes elegir varios PDF a la vez o una carpeta completa (por ejemplo, todo 2025), aunque sean de tarjetas distintas: cada uno se reconoce solo. Si subes uno repetido no se duplica.','For cards Plaid cannot connect (Synchrony, mystatementcard.com…). AI reads balance, interest charged, APR, minimum payment and transactions. You can pick several PDFs at once or a whole folder (e.g. all of 2025), even from different cards: each one is detected automatically. Repeats are not duplicated.')}</p>
     <div class="fila" style="flex-wrap:wrap;gap:8px"><select id="ecCuenta" style="flex:1;min-width:180px"><option value="">${L('Detectar la tarjeta sola','Detect the card automatically')}</option>${manuales.map(c=>`<option value="${c.id}">${esc(cuentaN(c))}${c.ultimos4?' …'+esc(c.ultimos4):''}</option>`).join('')}</select>
-    <label class="btn p mini" style="cursor:pointer">📤 ${L('Elegir PDF','Choose PDF')}<input type="file" id="ecArchivo" accept="application/pdf,.pdf" multiple style="display:none"></label></div>
+    <label class="btn p mini" style="cursor:pointer">📤 ${L('Elegir PDF','Choose PDF')}<input type="file" id="ecArchivo" accept="application/pdf,.pdf" multiple style="display:none"></label><label class="btn s mini" style="cursor:pointer">📁 ${L('Subir carpeta','Upload folder')}<input type="file" id="ecCarpeta" webkitdirectory multiple style="display:none"></label></div>
     <div class="chico" id="ecMsg" style="margin-top:6px"></div>
   </div>`;
 }
@@ -1164,8 +1166,9 @@ const CANALES={app:['App móvil','Mobile app'],web:['Página web','Website'],tie
 const canalN=c=>L(...(CANALES[c]||[c,c]));
 const ventaDe=o=>(+o.subtotal||0)+(+o.envio||0);            // venta sin impuesto
 const validas=()=>(S.shop?.ords||[]).filter(o=>!o.cancelada);
-const hoyCT=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
-const fechaCT=o=>new Date(o.fecha).toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
+const _fmtCT=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'});
+const hoyCT=()=>_fmtCT.format(new Date());
+const fechaCT=o=>o._f||(o._f=_fmtCT.format(new Date(o.fecha)));
 function rangoVentas(p){
   const h=hoyCT(), y=+h.slice(0,4), m=+h.slice(5,7);
   const pad=n=>String(n).padStart(2,'0');
@@ -1381,9 +1384,44 @@ const marcasDe=p=>(p.marcas||[]).map(m=>m.toLowerCase());
 function variantesDe(p){ const ms=marcasDe(p); if(!ms.length||!S.shop?.cargado) return []; const pm=new Map(S.shop.prods.map(x=>[x.id,x])); return S.shop.vars.map(v=>({...v,p:pm.get(v.producto_id)})).filter(v=>v.p&&ms.includes((v.p.proveedor||'').toLowerCase())); }
 function vendidas90(){ const hace=new Date(Date.now()-90*864e5).toISOString(); const ids=new Set(validas().filter(o=>o.fecha>=hace).map(o=>o.id)); const r={}; S.shop.lins.filter(l=>ids.has(l.orden_id)).forEach(l=>{r[l.variante_id]=(r[l.variante_id]||0)+(+l.cantidad||0);}); return r; }
 
+// Lee screenshots de un proveedor con IA y llena el formulario
+async function imagenParaIA(f){
+  if(f.type==='application/pdf'){ const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f);}); return {tipo:f.type,b64}; }
+  const url=URL.createObjectURL(f);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error(L(`No pude abrir ${f.name}`,`Could not open ${f.name}`)));i.src=url;});
+    const k=Math.min(1,1600/Math.max(img.width,img.height)); const c=document.createElement('canvas');
+    c.width=Math.round(img.width*k); c.height=Math.round(img.height*k); c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return {tipo:'image/jpeg',b64:c.toDataURL('image/jpeg',0.85).split(',')[1]};
+  } finally { URL.revokeObjectURL(url); }
+}
+async function leerCapturaProv(files){
+  const msg=document.getElementById('provCapMsg'), form=document.getElementById('formProv');
+  try{
+    msg.textContent=L('Leyendo… puede tardar unos segundos','Reading… may take a few seconds');
+    const imagenes=[]; for(const f of [...files].slice(0,6)) imagenes.push(await imagenParaIA(f));
+    const r=await sb.functions.invoke('ia',{body:{accion:'leer_captura',imagenes}});
+    let err=r.error?.message; if(r.error){try{const j=await r.error.context.json();err=j.error||err;}catch(_){}} if(!err&&r.data?.error) err=r.data.error;
+    if(err){ msg.textContent='Error: '+err; return; }
+    const d=r.data.datos||{}; let n=0;
+    ['nombre','pais','idioma','plataforma','sitio','cuenta_numero','terminos_pago','canal_pedido','pedido_minimo','dias_entrega','instrucciones_pedido','notas'].forEach(k=>{
+      const v=d[k]; if(v==null||v==='') return; const el=form.querySelector(`[name=${k}]`); if(!el) return;
+      if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===String(v))) return;
+      if(k==='notas'&&el.value.trim()) el.value=el.value.trim()+'\n'+v; else el.value=v; n++;
+    });
+    S.contactosIA=(Array.isArray(d.contactos)?d.contactos:[]).filter(c=>c&&c.nombre).map(c=>({nombre:c.nombre,rol:ROLES_PROV[c.rol]?c.rol:'otro',correo:c.correo||null,telefono:c.telefono||null,whatsapp:c.whatsapp||null,notas:c.notas||null,canal:c.whatsapp?'whatsapp':c.correo?'correo':'telefono'}));
+    document.getElementById('provCapContactos').innerHTML=S.contactosIA.length?`<div class="chico" style="margin-top:6px"><strong>${L('Contactos encontrados (se guardan con el proveedor):','Contacts found (saved with the supplier):')}</strong></div>${S.contactosIA.map((c,i)=>`<label class="check" style="border:0"><input type="checkbox" data-i="${i}" checked><span>${esc(c.nombre)} · ${esc(L(...ROLES_PROV[c.rol]))}<div class="chico">${esc([c.correo,c.telefono,c.whatsapp&&('WA '+c.whatsapp),c.notas].filter(Boolean).join(' · '))}</div></span></label>`).join('')}`:'';
+    msg.textContent=`✓ ${d.resumen_es?d.resumen_es+' ':''}${L(`Llené ${n} campo(s). Revisa y dale Guardar.`,`Filled ${n} field(s). Review and tap Save.`)}`;
+  }catch(e){ msg.textContent='Error: '+e.message; }
+}
 function formProveedor(p={}){
   const vendors=[...new Set((S.shop?.prods||[]).map(x=>x.proveedor).filter(Boolean))].sort();
   return `<div class="tarjeta" id="formProv"><h3>${p.id?L('Editar proveedor','Edit supplier'):L('Nuevo proveedor','New supplier')}</h3>
+  <div class="cajaIA" style="background:var(--gris1);border-radius:10px;padding:10px;margin-bottom:10px">
+    <div class="fila entre" style="gap:8px;flex-wrap:wrap"><span class="chico">📷 ${L('Sube uno o varios screenshots (página, Alibaba, firma de correo, factura, tarjeta…) y la IA llena lo que encuentre. Revisa y completa lo demás.','Upload one or more screenshots (website, Alibaba, email signature, invoice, card…) and AI fills in what it finds. Review and complete the rest.')}</span>
+    <label class="btn p mini" style="cursor:pointer">📷 ${L('Leer screenshot','Read screenshot')}<input type="file" id="provCaptura" accept="image/*,application/pdf" multiple style="display:none"></label></div>
+    <div class="chico" id="provCapMsg" style="margin-top:6px"></div><div id="provCapContactos"></div>
+  </div>
   <div class="filtrosHoja">
     <label class="chico">${L('Nombre','Name')} *<input type="text" name="nombre" value="${esc(p.nombre||'')}"></label>
     <label class="chico">${L('País','Country')}<input type="text" name="pais" value="${esc(p.pais||'US')}" placeholder="US, China, México…"></label>
@@ -1485,6 +1523,7 @@ function vPDetalle(p){
 }
 function enganchaFormsProv(){
   document.getElementById('cancelarProv')?.addEventListener('click',()=>{S.provNuevo=false;S.provEditar=false;pintar();});
+  document.getElementById('provCaptura')?.addEventListener('change',e=>{ if(e.target.files.length) leerCapturaProv(e.target.files); });
   document.querySelectorAll('.addMarca').forEach(a=>a.onclick=e=>{e.preventDefault();const i=document.querySelector('#formProv [name=marcas]');const xs=i.value.split(',').map(x=>x.trim()).filter(Boolean);if(!xs.includes(a.dataset.m))xs.push(a.dataset.m);i.value=xs.join(', ');});
   document.getElementById('guardarProv')?.addEventListener('click',async e=>{
     const d=datosForm(document.getElementById('formProv')); if(!d.nombre) return toast(L('Falta el nombre','Name is required'));
@@ -1492,6 +1531,9 @@ function enganchaFormsProv(){
     const id=e.currentTarget.dataset.id;
     const r=id?await sb.from('proveedores').update(d).eq('id',id).select().single():await sb.from('proveedores').insert(d).select().single();
     if(r.error) return toast('Error: '+r.error.message);
+    const nuevos=[...document.querySelectorAll('#provCapContactos input[type=checkbox]:checked')].map(c=>({...S.contactosIA[+c.dataset.i],proveedor_id:r.data.id}));
+    if(nuevos.length){ const rc=await sb.from('proveedor_contactos').insert(nuevos); if(rc.error) toast('Error: '+rc.error.message); }
+    S.contactosIA=[];
     S.provNuevo=false;S.provEditar=false;S.provSel=r.data.id; await cargarProveedores(); toast(L('Guardado','Saved')); pintar();
   });
   document.getElementById('borrarProv')?.addEventListener('click',async e=>{
