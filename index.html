@@ -194,9 +194,10 @@ function opcionesCategoria(sel){
 
 // ---------- datos ----------
 async function traerTodas(){ // Supabase entrega máximo 1000 por consulta: se piden por páginas
-  let todas=[], desde=0;
+  let todas=[], desde=0; // límite del panel: últimos 3 años
+  const d=new Date(); d.setFullYear(d.getFullYear()-3); const hace3=d.toISOString().slice(0,10);
   while(true){
-    const r=await sb.from('transacciones').select('*').order('fecha',{ascending:false}).order('id',{ascending:false}).range(desde,desde+999);
+    const r=await sb.from('transacciones').select('*').gte('fecha',hace3).order('fecha',{ascending:false}).order('id',{ascending:false}).range(desde,desde+999);
     if(r.error) return r; todas=todas.concat(r.data||[]); if(!r.data||r.data.length<1000) break; desde+=1000;
   }
   return {data:todas};
@@ -255,7 +256,7 @@ function pintarLogin(msg='', tipo='error'){
 }
 
 function marco(contenido){
-  const pendSus=S.rec.filter(r=>r.decision==='pendiente'||r.decision==='cancelar').length;
+  const pendSus=S.rec.filter(r=>(r.decision==='pendiente'&&r.activo!==false)||r.decision==='cancelar').length;
   const porRevisar=S.tx.filter(t=>t.estado!=='confirmada' && t.fecha>=S.inicio).length;
   const pendCancel=S.pc.filter(p=>!p.hecho).length;
   const ico={
@@ -721,20 +722,24 @@ enganchar.deudas=()=>{
 const FREC={semanal:[['cada semana','weekly'],52/12],quincenal:[['cada 2 semanas','every 2 weeks'],26/12],mensual:[['cada mes','monthly'],1],bimestral:[['cada 2 meses','every 2 months'],1/2],trimestral:[['cada 3 meses','quarterly'],1/3],anual:[['cada año','yearly'],1/12]};
 const alMes=r=>(+r.monto_tipico||0)*(FREC[r.frecuencia]?.[1]??1);
 function vSuscripciones(){
-  const grupos=[['pendiente',L('Por decidir','To decide')],['mantener',L('Se quedan','Keeping')],['cancelar',L('Por cancelar','To cancel')],['cancelada',L('Cancelados','Cancelled')]];
-  if(!S.subTab) S.subTab=S.rec.some(r=>r.decision==='pendiente')?'pendiente':'mantener';
-  const k=S.subTab, xs=S.rec.filter(r=>r.decision===k).sort((a,b)=>alMes(b)-alMes(a));
-  const sum=d=>S.rec.filter(r=>d.includes(r.decision)).reduce((a,r)=>a+alMes(r),0);
+  const grupos=[['pendiente',L('Por decidir','To decide')],['mantener',L('Se quedan','Keeping')],['cancelar',L('Por cancelar','To cancel')],['cancelada',L('Cancelados','Cancelled')],['historial',L('Ya no cobran','No longer charged')]];
+  const enTab=(r,g)=>g==='historial'?(r.activo===false&&['pendiente','mantener'].includes(r.decision)):(g==='pendiente'||g==='mantener')?(r.decision===g&&r.activo!==false):r.decision===g;
+  if(!S.subTab) S.subTab=S.rec.some(r=>enTab(r,'pendiente'))?'pendiente':'mantener';
+  const k=S.subTab, xs=S.rec.filter(r=>enTab(r,k)).sort((a,b)=>k==='historial'?(+b.total_gastado||0)-(+a.total_gastado||0):alMes(b)-alMes(a));
+  const sum=d=>S.rec.filter(r=>d.includes(r.decision)&&(r.activo!==false||r.decision==='cancelada')).reduce((a,r)=>a+alMes(r),0);
+  const totalHist=S.rec.reduce((a,r)=>a+(+r.total_gastado||0),0);
+  const desdeHist=S.rec.map(r=>r.primera_fecha).filter(Boolean).sort()[0];
   const notas=S.pc.filter(p=>!p.recurrente_id);
   const editar=['dueno','admin'].includes(S.rol);
   const tarjeta=r=>{const c=catPorId(r.categoria_id); return `
     <div class="tarjeta" data-r="${r.id}">
       <div class="fila entre"><strong>${esc(r.comercio)}</strong><span class="monto">${dinero(r.monto_tipico)}</span></div>
       <div class="chico">${FREC[r.frecuencia]?L(...FREC[r.frecuencia][0]):''}${r.frecuencia!=='mensual'?` · ≈ ${dinero(alMes(r))}/${L('mes','mo')}`:''} · ${r.veces} ${L(r.veces==1?'cobro':'cobros',r.veces==1?'charge':'charges')} · ${L('último','last')} ${fechaCorta(r.ultima_fecha)} ${c?`· ${esc(catN(c))}`:''} <span class="chip ${r.ambito}">${ambN(r.ambito)}</span></div>
-      ${r.nota?`<div class="aviso">⚠️ ${esc(r.nota)}</div>`:''}
+      ${r.total_gastado?`<div class="chico">${L('Pagado en total:','Total paid:')} <strong>${dinero(r.total_gastado)}</strong> ${L('desde el','since')} ${fechaCorta(r.primera_fecha)}/${String(r.primera_fecha).slice(0,4)}${r.activo===false?' · '+L('ya no se cobra','no longer charged'):''}</div>`:''}
+      ${r.nota?`<div class="aviso">⚠️ ${esc(/^cobro_tras_cancelar:/.test(r.nota)?L('Volvió a cobrar después de marcarlo como cancelado','Charged again after you marked it cancelled')+' ('+fechaCorta(r.nota.split(':')[1])+')':r.nota)}</div>`:''}
       <div class="btns" style="margin-top:8px">
         <button class="btn s mini verCobros">${L('Ver cobros','See charges')} ▾</button>
-        ${editar&&k!=='mantener'&&k!=='cancelada'?`<button class="btn s mini mant">${L('Se queda','Keep')}</button>`:''}
+        ${editar&&k!=='mantener'&&k!=='cancelada'&&k!=='historial'?`<button class="btn s mini mant">${L('Se queda','Keep')}</button>`:''}
         ${editar&&(k==='pendiente'||k==='mantener')?`<button class="btn p mini canc">${L('Cancelar','Cancel it')}</button>`:''}
         ${editar&&k==='cancelar'?`<button class="btn v mini lista">${L('Ya lo cancelé','I cancelled it')}</button>`:''}
         ${editar&&k==='cancelada'?`<button class="btn s mini mant">${L('Lo volví a activar','I reactivated it')}</button>`:''}
@@ -746,9 +751,10 @@ function vSuscripciones(){
   <div class="tarjeta"><div class="kpis">
     <div class="kpi"><div class="l">${L('Te cuestan al mes','Monthly cost')}</div><div class="v">${dinero(sum(['pendiente','mantener','cancelar']))}</div></div>
     <div class="kpi"><div class="l">${L('Ahorro por cancelar','Savings from cancelling')}</div><div class="v pos">${dinero(sum(['cancelada']))}/${L('mes','mo')}</div></div>
-  </div><div class="chico">${L('Se detectan solos con tu historial del banco. Montos semanales o anuales se convierten a su equivalente al mes.','Detected automatically from your bank history. Weekly or yearly amounts are converted to their monthly equivalent.')}</div></div>
-  <div class="filtros" id="subTabs">${grupos.map(([g,t])=>{const n=S.rec.filter(r=>r.decision===g).length+(g==='cancelar'?notas.filter(p=>!p.hecho).length:0);return `<button data-s="${g}" class="${k===g?'act':''}">${t} (${n})</button>`;}).join('')}</div>
-  ${xs.length?xs.map(tarjeta).join(''):`<div class="vacio">${({pendiente:L('Nada por decidir. ¡Al día!','Nothing to decide. All caught up!'),mantener:L('Todavía no marcas ninguno como "Se queda".','Nothing marked "Keep" yet.'),cancelar:L('No hay cobros por cancelar.','No charges to cancel.'),cancelada:L('Todavía no cancelas ninguno.','Nothing cancelled yet.')})[k]}</div>`}
+    <div class="kpi"><div class="l">${L('Pagado en cobros fijos','Paid in fixed charges')}${desdeHist?' '+L('desde','since')+' '+fechaCorta(desdeHist)+'/'+desdeHist.slice(0,4):''}</div><div class="v">${dinero(totalHist)}</div></div>
+  </div><div class="chico">${L('Se detectan solos con hasta 3 años de tu historial del banco. Montos semanales o anuales se convierten a su equivalente al mes. "Ya no cobran" muestra los que se dejaron de cobrar, para que veas cuánto se fue en ellos.','Detected automatically from up to 3 years of your bank history. Weekly or yearly amounts are converted to their monthly equivalent. "No longer charged" shows the ones that stopped, so you can see how much went to them.')}</div></div>
+  <div class="filtros" id="subTabs">${grupos.map(([g,t])=>{const n=S.rec.filter(r=>enTab(r,g)).length+(g==='cancelar'?notas.filter(p=>!p.hecho).length:0);return `<button data-s="${g}" class="${k===g?'act':''}">${t} (${n})</button>`;}).join('')}</div>
+  ${xs.length?xs.map(tarjeta).join(''):`<div class="vacio">${({pendiente:L('Nada por decidir. ¡Al día!','Nothing to decide. All caught up!'),mantener:L('Todavía no marcas ninguno como "Se queda".','Nothing marked "Keep" yet.'),cancelar:L('No hay cobros por cancelar.','No charges to cancel.'),cancelada:L('Todavía no cancelas ninguno.','Nothing cancelled yet.'),historial:L('No hay cobros que se hayan dejado de cobrar.','No charges have stopped.')})[k]}</div>`}
   ${k==='cancelar'?`<h3 style="margin:14px 2px 8px">${L('Otras notas por cancelar','Other things to cancel')}</h3><div class="tarjeta">
     ${editar?`<div class="fila"><input type="text" id="nuevoPc" placeholder="${L('Ej. Llamar a Verizon para bajar el plan…','E.g. Call Verizon to lower the plan…')}"><button class="btn p mini" id="addPc">${L('Agregar','Add')}</button></div>`:''}
     ${notas.length?notas.map(p=>`<div class="fila entre" style="border-bottom:1px solid var(--gris1)"><label class="check" style="border:0;flex:1"><input type="checkbox" data-p="${p.id}" ${p.hecho?'checked':''}><span class="${p.hecho?'hecho':''}">${esc(p.texto)}<div class="chico">${new Date(p.creado).toLocaleDateString(loc())}</div></span></label>${editar?`<button class="btn s mini borrarPc" data-p2="${p.id}">🗑</button>`:''}</div>`).join(''):`<div class="chico">${L('Sin notas.','No notes.')}</div>`}
