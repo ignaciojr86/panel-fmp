@@ -22,6 +22,8 @@
   .modulos{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--gris3);padding:6px 10px}
   .modulos button{flex:1;border:0;background:var(--gris1);color:var(--gris7);border-radius:8px;padding:8px;font-weight:600;font-size:13px}
   .modulos button.act{background:var(--rojo);color:#fff}
+  textarea{width:100%;padding:10px 12px;border:1px solid var(--gris3);border-radius:10px;background:#fff;color:var(--gris9);font:inherit}
+  input[type=date]{width:100%;padding:9px 10px;border:1px solid var(--gris3);border-radius:10px;background:#fff}
   .avisoBanco{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
   .avisoBanco.rojo{background:#FDECEE;border:1px solid #F3B5BE;color:#7A0A1C} .avisoBanco.amarillo{background:#FFF4D6;border:1px solid #F0D48A;color:#6B4700}
   #irAjustes{display:flex;align-items:center;padding:6px 8px} #irAjustes svg{width:20px;height:20px} #irAjustes.act{background:rgba(255,255,255,.35)}
@@ -288,24 +290,31 @@ function marco(contenido){
     v_ordenes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>',
     v_productos:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/></svg>',
     v_taxes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>',
+    p_lista:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>',
+    p_pedidos:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',
+    p_reabastecer:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>',
     ajustes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'
   };
   const b=(v,t,n)=>`<button data-v="${v}" class="${S.vista===v?'act':''}">${ico[v]}${t}${n?`<span class="burbuja">${n}</span>`:''}</button>`;
   return `
   <header><h1>Panel FMP</h1><span class="quien">${esc(S.yo?.nombre||'')}</span>${botonIdioma()}<button id="irAjustes" class="${S.vista==='ajustes'||S.vista==='bitacora'?'act':''}" title="${L('Ajustes','Settings')}" aria-label="${L('Ajustes','Settings')}">${ico.ajustes}</button></header>
-  ${['dueno','admin','negocio','lectura'].includes(S.rol)?`<div class="modulos"><button data-m="fin" class="${esVentas()?'':'act'}">${L('Finanzas','Finances')}</button><button data-m="ventas" class="${esVentas()?'act':''}">${L('Ventas · Shopify','Sales · Shopify')}</button></div>`:''}
+  ${['dueno','admin','negocio','lectura'].includes(S.rol)?`<div class="modulos"><button data-m="fin" class="${esVentas()||esProv()?'':'act'}">${L('Finanzas','Finances')}</button><button data-m="ventas" class="${esVentas()?'act':''}">${L('Ventas','Sales')}</button><button data-m="prov" class="${esProv()?'act':''}">${L('Proveedores','Suppliers')}</button></div>`:''}
   <main>${avisosBanco().map(a=>`<div class="avisoBanco ${a.nivel}"><span>⚠️ ${esc(a.texto)}</span><span class="btns" style="margin:0">${a.boton==='reintentar'?`<button class="btn s mini abReintentar">↻ ${L('Actualizar','Refresh')}</button>`:''}<button class="btn p mini abReconectar" data-item="${esc(a.item)}">${L('Reconectar','Reconnect')}</button></span></div>`).join('')}${contenido}</main>
-  <nav>${esVentas()?`${b('v_resumen',L('Ventas','Sales'))}${b('v_ordenes',L('Órdenes','Orders'))}${b('v_productos',L('Productos','Products'))}${b('v_taxes','Taxes',(S.shop?.ords||[]).filter(ksSinTax).length)}`:`${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Movimientos','Transactions'))}${b('reportes',L('Reportes','Reports'))}${b('deudas',L('Deudas','Debts'))}${b('suscripciones',L('Suscripciones','Subscriptions'),pendSus)}`}</nav>`;
+  <nav>${esProv()?`${b('p_lista',L('Proveedores','Suppliers'))}${b('p_pedidos',L('Pedidos','Orders'),(S.prov?.pedidos||[]).filter(o=>!['recibido','cancelado'].includes(o.estado)).length)}${b('p_reabastecer',L('Reabastecer','Restock'))}`:esVentas()?`${b('v_resumen',L('Ventas','Sales'))}${b('v_ordenes',L('Órdenes','Orders'))}${b('v_productos',L('Productos','Products'))}${b('v_taxes','Taxes',(S.shop?.ords||[]).filter(ksSinTax).length)}`:`${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Movimientos','Transactions'))}${b('reportes',L('Reportes','Reports'))}${b('deudas',L('Deudas','Debts'))}${b('suscripciones',L('Suscripciones','Subscriptions'),pendSus)}`}</nav>`;
 }
 
 function pintar(){
   if(S.vista==='recurrentes'||S.vista==='cancelar') S.vista='suscripciones';
-  const vistas={bitacora:vBitacora,tabla:vTabla,revisar:vRevisar,reportes:vReportes,deudas:vDeudas,suscripciones:vSuscripciones,recurrentes:vSuscripciones,cancelar:vSuscripciones,ajustes:vAjustes,v_resumen:vVResumen,v_ordenes:vVOrdenes,v_productos:vVProductos,v_taxes:vVTaxes};
+  const vistas={bitacora:vBitacora,tabla:vTabla,revisar:vRevisar,reportes:vReportes,deudas:vDeudas,suscripciones:vSuscripciones,recurrentes:vSuscripciones,cancelar:vSuscripciones,ajustes:vAjustes,v_resumen:vVResumen,v_ordenes:vVOrdenes,v_productos:vVProductos,v_taxes:vVTaxes,p_lista:vPLista,p_pedidos:vPPedidos,p_reabastecer:vPReabastecer};
+  if(esProv()&&!S.prov?.cargado&&!S._cargandoProv){ S._cargandoProv=true; cargarProveedores().then(()=>{S._cargandoProv=false;pintar();}).catch(e=>{S._cargandoProv=false;toast('Error: '+e.message);}); }
   if(esVentas()&&!S.shop?.cargado&&!S._cargandoShop){ S._cargandoShop=true; cargarShopify().then(()=>{S._cargandoShop=false;pintar();}).catch(e=>{S._cargandoShop=false;toast('Error: '+e.message);}); }
   $app.innerHTML = marco(vistas[S.vista]());
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.vista=b.dataset.v;pintar();scrollTo(0,0);});
   document.getElementById('irAjustes').onclick=()=>{S.vista='ajustes';pintar();scrollTo(0,0);};
-  document.querySelectorAll('.modulos button').forEach(b=>b.onclick=()=>{ if(b.dataset.m==='ventas'){ S.vistaFin=esVentas()?S.vistaFin:S.vista; S.vista=S.vistaVentas||'v_resumen'; } else { S.vistaVentas=esVentas()?S.vista:S.vistaVentas; S.vista=S.vistaFin||'revisar'; } pintar(); scrollTo(0,0); });
+  document.querySelectorAll('.modulos button').forEach(b=>b.onclick=()=>{
+    if(esVentas()) S.vistaVentas=S.vista; else if(esProv()) S.vistaProv=S.vista; else S.vistaFin=S.vista;
+    S.vista=b.dataset.m==='ventas'?(S.vistaVentas||'v_resumen'):b.dataset.m==='prov'?(S.vistaProv||'p_lista'):(S.vistaFin||'revisar');
+    pintar(); scrollTo(0,0); });
   document.querySelector('header .btnIdioma').onclick=e=>cambiarIdioma(e.currentTarget.dataset.lang);
   enganchar[S.vista]?.();
   document.querySelectorAll('.abReconectar').forEach(b=>b.onclick=()=>abrirPlaid(b.dataset.item));
@@ -1204,6 +1213,229 @@ async function subirCsvShopify(e){
       S.shop=null; toast(L('Historial de Shopify cargado','Shopify history loaded')); if(esVentas()) pintar();
     }catch(err){ msg.textContent='Error: '+(err.message||err); }
   }
+// =================== MÓDULO PROVEEDORES ===================
+const VISTAS_PROV=['p_lista','p_pedidos','p_reabastecer'];
+const esProv=()=>VISTAS_PROV.includes(S.vista);
+const puedeProv=()=>['dueno','admin','negocio'].includes(S.rol);
+async function cargarProveedores(){
+  const [p,c,o]=await Promise.all([sb.from('proveedores').select('*').order('nombre'),sb.from('proveedor_contactos').select('*').order('nombre'),sb.from('pedidos_proveedor').select('*').order('fecha',{ascending:false})]);
+  S.prov={lista:p.data||[],contactos:c.data||[],pedidos:o.data||[],cargado:true};
+  if(!S.shop?.cargado) await cargarShopify();
+}
+const ROLES_PROV={cuenta:['Abre la cuenta','Account setup'],credito:['Crédito y pagos','Credit & billing'],pedidos:['Toma pedidos','Orders'],ventas:['Ventas / representante','Sales rep'],soporte:['Soporte / reclamos','Support / claims'],otro:['Otro','Other']};
+const CANALES_P={correo:['Correo','Email'],telefono:['Teléfono','Phone'],portal:['Portal / página','Online portal'],whatsapp:['WhatsApp','WhatsApp']};
+const IDIOMAS_P={en:['Inglés','English'],es:['Español','Spanish'],zh:['Chino','Chinese'],pt:['Portugués','Portuguese']};
+const PLATAFORMAS=['directo','Alibaba','Amazon','Zoro','eBay','otro'];
+const ESTADOS_PED={pedido:['Pedido','Ordered'],confirmado:['Confirmado','Confirmed'],en_camino:['En camino','Shipped'],recibido:['Recibido','Received'],cancelado:['Cancelado','Cancelled']};
+const tN=(m,k)=>m[k]?L(...m[k]):(k||'');
+const opciones=(m,sel)=>Object.keys(m).map(k=>`<option value="${k}" ${k===sel?'selected':''}>${L(...m[k])}</option>`).join('');
+const datosForm=el=>{const o={};el.querySelectorAll('[name]').forEach(i=>{let v=i.value.trim();if(i.type==='number')v=v===''?null:+v;else if(v==='')v=null;o[i.name]=v;});return o;};
+const digitos=t=>String(t||'').replace(/[^\d]/g,'');
+const marcasDe=p=>(p.marcas||[]).map(m=>m.toLowerCase());
+function variantesDe(p){ const ms=marcasDe(p); if(!ms.length||!S.shop?.cargado) return []; const pm=new Map(S.shop.prods.map(x=>[x.id,x])); return S.shop.vars.map(v=>({...v,p:pm.get(v.producto_id)})).filter(v=>v.p&&ms.includes((v.p.proveedor||'').toLowerCase())); }
+function vendidas90(){ const hace=new Date(Date.now()-90*864e5).toISOString(); const ids=new Set(validas().filter(o=>o.fecha>=hace).map(o=>o.id)); const r={}; S.shop.lins.filter(l=>ids.has(l.orden_id)).forEach(l=>{r[l.variante_id]=(r[l.variante_id]||0)+(+l.cantidad||0);}); return r; }
+
+function formProveedor(p={}){
+  const vendors=[...new Set((S.shop?.prods||[]).map(x=>x.proveedor).filter(Boolean))].sort();
+  return `<div class="tarjeta" id="formProv"><h3>${p.id?L('Editar proveedor','Edit supplier'):L('Nuevo proveedor','New supplier')}</h3>
+  <div class="filtrosHoja">
+    <label class="chico">${L('Nombre','Name')} *<input type="text" name="nombre" value="${esc(p.nombre||'')}"></label>
+    <label class="chico">${L('País','Country')}<input type="text" name="pais" value="${esc(p.pais||'US')}" placeholder="US, China, México…"></label>
+    <label class="chico">${L('Idioma para escribirles','Language to write in')}<select name="idioma">${opciones(IDIOMAS_P,p.idioma||'en')}</select></label>
+    <label class="chico">${L('Dónde le compras','Where you buy')}<select name="plataforma">${PLATAFORMAS.map(x=>`<option value="${x}" ${x===(p.plataforma||'directo')?'selected':''}>${x==='directo'?L('Directo','Direct'):x==='otro'?L('Otro','Other'):x}</option>`).join('')}</select></label>
+    <label class="chico">${L('Página o link (Alibaba, portal…)','Website or link')}<input type="text" name="sitio" value="${esc(p.sitio||'')}" placeholder="https://"></label>
+    <label class="chico">${L('Tu número de cuenta con ellos','Your account number')}<input type="text" name="cuenta_numero" value="${esc(p.cuenta_numero||'')}"></label>
+    <label class="chico">${L('Crédito / términos de pago','Credit / payment terms')}<input type="text" name="terminos_pago" value="${esc(p.terminos_pago||'')}" placeholder="${L('Ej. Net 30, tarjeta, prepago','E.g. Net 30, card, prepaid')}"></label>
+    <label class="chico">${L('Cómo le gusta que le pidan','How they like to get orders')}<select name="canal_pedido">${opciones(CANALES_P,p.canal_pedido||'correo')}</select></label>
+    <label class="chico">${L('Pedido mínimo ($)','Minimum order ($)')}<input type="number" step="0.01" name="pedido_minimo" value="${p.pedido_minimo??''}"></label>
+    <label class="chico">${L('Días de entrega','Lead time (days)')}<input type="number" name="dias_entrega" value="${p.dias_entrega??''}"></label>
+  </div>
+  <label class="chico">${L('Instrucciones para pedir (qué datos piden, a quién, formato…)','Ordering instructions')}<textarea name="instrucciones_pedido" rows="2">${esc(p.instrucciones_pedido||'')}</textarea></label>
+  <label class="chico">${L('Marcas que te surte (como están en Shopify, separadas por coma)','Brands they supply (as in Shopify, comma separated)')}<input type="text" name="marcas" list="dlMarcas" value="${esc((p.marcas||[]).join(', '))}"><datalist id="dlMarcas">${vendors.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></label>
+  <div class="chico">${L('Marcas en tu Shopify:','Brands in your Shopify:')} ${vendors.map(v=>`<a href="#" class="addMarca" data-m="${esc(v)}">${esc(v)}</a>`).join(' · ')}</div>
+  <label class="chico">${L('Notas','Notes')}<textarea name="notas" rows="2">${esc(p.notas||'')}</textarea></label>
+  <div class="btns"><button class="btn p" id="guardarProv" data-id="${p.id||''}">${L('Guardar','Save')}</button><button class="btn s" id="cancelarProv">${L('Cancelar','Cancel')}</button>${p.id?`<button class="btn s" id="borrarProv" style="margin-left:auto">🗑 ${L('Borrar','Delete')}</button>`:''}</div></div>`;
+}
+function formContacto(c={},provId){
+  return `<div class="tarjeta formContacto" data-id="${c.id||''}" data-prov="${provId}"><h3>${c.id?L('Editar contacto','Edit contact'):L('Nuevo contacto','New contact')}</h3><div class="filtrosHoja">
+    <label class="chico">${L('Nombre','Name')} *<input type="text" name="nombre" value="${esc(c.nombre||'')}"></label>
+    <label class="chico">${L('Qué ve contigo','What they handle')}<select name="rol">${opciones(ROLES_PROV,c.rol||'pedidos')}</select></label>
+    <label class="chico">${L('Correo','Email')}<input type="email" name="correo" value="${esc(c.correo||'')}"></label>
+    <label class="chico">${L('Teléfono','Phone')}<input type="tel" name="telefono" value="${esc(c.telefono||'')}"></label>
+    <label class="chico">WhatsApp<input type="tel" name="whatsapp" value="${esc(c.whatsapp||'')}" placeholder="${L('con código de país, ej. +86…','with country code, e.g. +86…')}"></label>
+    <label class="chico">${L('Prefiere','Prefers')}<select name="canal">${opciones(CANALES_P,c.canal||'correo')}</select></label>
+    <label class="chico">${L('Idioma','Language')}<select name="idioma"><option value="">${L('El del proveedor','Same as supplier')}</option>${opciones(IDIOMAS_P,c.idioma)}</select></label>
+  </div><label class="chico">${L('Notas (horario, extensión, cómo es…)','Notes (hours, extension…)')}<textarea name="notas" rows="2">${esc(c.notas||'')}</textarea></label>
+  <div class="btns"><button class="btn p guardarContacto">${L('Guardar','Save')}</button><button class="btn s cancelarContacto">${L('Cancelar','Cancel')}</button></div></div>`;
+}
+function formPedido(o={},provId){
+  return `<div class="tarjeta formPedido" data-id="${o.id||''}"><h3>${o.id?L('Editar pedido','Edit order'):L('Nuevo pedido','New order')}</h3><div class="filtrosHoja">
+    ${provId?`<input type="hidden" name="proveedor_id" value="${provId}">`:`<label class="chico">${L('Proveedor','Supplier')} *<select name="proveedor_id">${S.prov.lista.map(p=>`<option value="${p.id}" ${p.id===o.proveedor_id?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label>`}
+    <label class="chico">${L('Fecha','Date')}<input type="date" name="fecha" value="${o.fecha||hoyCT()}"></label>
+    <label class="chico">${L('# de pedido / factura','Order / invoice #')}<input type="text" name="numero" value="${esc(o.numero||'')}"></label>
+    <label class="chico">${L('Estado','Status')}<select name="estado">${opciones(ESTADOS_PED,o.estado||'pedido')}</select></label>
+    <label class="chico">Total ($)<input type="number" step="0.01" name="total" value="${o.total??''}"></label>
+    <label class="chico">${L('Envío ($)','Shipping ($)')}<input type="number" step="0.01" name="envio" value="${o.envio??''}"></label>
+    <label class="chico">${L('Rastreo','Tracking')}<input type="text" name="rastreo" value="${esc(o.rastreo||'')}"></label>
+    <label class="chico">${L('Llega aprox.','Expected')}<input type="date" name="fecha_esperada" value="${o.fecha_esperada||''}"></label>
+  </div><label class="chico">${L('Qué pediste (una línea por artículo)','What you ordered (one line per item)')}<textarea name="articulos_txt" rows="3">${esc((o.articulos||[]).map(a=>a.titulo).join('\n'))}</textarea></label>
+  <label class="chico">${L('Notas','Notes')}<textarea name="notas" rows="2">${esc(o.notas||'')}</textarea></label>
+  <div class="btns"><button class="btn p guardarPedido">${L('Guardar','Save')}</button><button class="btn s cancelarPedido">${L('Cancelar','Cancel')}</button>${o.id?`<button class="btn s borrarPedido" style="margin-left:auto">🗑</button>`:''}</div></div>`;
+}
+const filaPedido=o=>{const p=S.prov.lista.find(x=>x.id===o.proveedor_id);return `<div class="fila entre lineacat"><span><strong>${esc(p?.nombre||'')}</strong> ${o.numero?`<span class="chico">#${esc(o.numero)}</span>`:''}<div class="chico">${fechaCorta(o.fecha)}/${String(o.fecha).slice(0,4)}${o.total!=null?' · '+dinero(o.total):''}${o.rastreo?' · '+L('rastreo','tracking')+' '+esc(o.rastreo):''}${o.fecha_esperada&&o.estado!=='recibido'?' · '+L('llega','arrives')+' '+fechaCorta(o.fecha_esperada):''}</div>${(o.articulos||[]).length?`<div class="chico">${esc(o.articulos.map(a=>a.titulo).join(' · ')).slice(0,160)}</div>`:''}</span>
+  <span>${puedeProv()?`<select class="estadoPed" data-id="${o.id}" style="width:auto;padding:4px 6px;font-size:12px">${opciones(ESTADOS_PED,o.estado)}</select> <button class="btn s mini editPed" data-id="${o.id}">✎</button>`:`<span class="chip">${tN(ESTADOS_PED,o.estado)}</span>`}</span></div>`;};
+
+function vPLista(){
+  if(!S.prov?.cargado) return `<div class="vacio">${L('Cargando…','Loading…')}</div>`;
+  if(S.provSel) return vPDetalle(S.prov.lista.find(p=>p.id===S.provSel));
+  if(S.provNuevo) return formProveedor();
+  const q=(S.provQ||'').toLowerCase();
+  const xs=S.prov.lista.filter(p=>!q||(p.nombre+' '+(p.marcas||[]).join(' ')+' '+(p.pais||'')).toLowerCase().includes(q));
+  return `<div class="fila entre"><h2>${L('Proveedores','Suppliers')}</h2>${puedeProv()?`<button class="btn p mini" id="nuevoProv">+ ${L('Nuevo','New')}</button>`:''}</div>
+  <input type="search" id="provQ" placeholder="${L('Buscar proveedor o marca…','Search supplier or brand…')}" value="${esc(S.provQ||'')}" style="margin-bottom:8px">
+  ${xs.map(p=>{const cs=S.prov.contactos.filter(c=>c.proveedor_id===p.id);const ult=S.prov.pedidos.find(o=>o.proveedor_id===p.id);return `<div class="tarjeta abrirProv" data-id="${p.id}" style="cursor:pointer">
+    <div class="fila entre"><strong>${esc(p.nombre)}</strong><span class="chip">${esc(p.pais||'')}${p.plataforma&&p.plataforma!=='directo'?' · '+esc(p.plataforma):''}</span></div>
+    <div class="chico">${L('Pedir por','Order via')} ${tN(CANALES_P,p.canal_pedido)} · ${cs.length} ${L(cs.length===1?'contacto':'contactos',cs.length===1?'contact':'contacts')} · ${tN(IDIOMAS_P,p.idioma)}${ult?' · '+L('último pedido','last order')+' '+fechaCorta(ult.fecha):''}</div>
+    ${(p.marcas||[]).length?`<div style="margin-top:4px">${p.marcas.map(m=>`<span class="chip negocio">${esc(m)}</span>`).join(' ')}</div>`:''}</div>`;}).join('')||`<div class="vacio">${L('Todavía no tienes proveedores. Agrega el primero con "+ Nuevo".','No suppliers yet. Add the first one with "+ New".')}</div>`}`;
+}
+function vPDetalle(p){
+  if(!p){ S.provSel=null; return vPLista(); }
+  if(S.provEditar) return formProveedor(p);
+  const cs=S.prov.contactos.filter(c=>c.proveedor_id===p.id);
+  const ps=S.prov.pedidos.filter(o=>o.proveedor_id===p.id);
+  const todasV=variantesDe(p), vs=todasV.filter(v=>v.p.estado==='ACTIVE'), borr=todasV.length-vs.length, vend=S.shop?.cargado?vendidas90():{};
+  const ia=S.iaRes;
+  return `<button class="btn s mini" id="volverProv">‹ ${L('Proveedores','Suppliers')}</button>
+  <div class="fila entre" style="margin-top:8px"><h2>${esc(p.nombre)}</h2>${puedeProv()?`<button class="btn s mini" id="editarProv">✎ ${L('Editar','Edit')}</button>`:''}</div>
+  <div class="tarjeta"><table>
+    <tr><td class="chico">${L('País','Country')}</td><td>${esc(p.pais||'—')}</td></tr>
+    <tr><td class="chico">${L('Idioma','Language')}</td><td>${tN(IDIOMAS_P,p.idioma)}</td></tr>
+    <tr><td class="chico">${L('Dónde le compras','Where you buy')}</td><td>${p.plataforma==='directo'?L('Directo','Direct'):esc(p.plataforma||'')}${p.sitio?` · <a href="${esc(/^https?:/.test(p.sitio)?p.sitio:'https://'+p.sitio)}" target="_blank" rel="noopener">${L('abrir','open')} ↗</a>`:''}</td></tr>
+    ${p.cuenta_numero?`<tr><td class="chico">${L('Tu cuenta','Your account')}</td><td>${esc(p.cuenta_numero)}</td></tr>`:''}
+    ${p.terminos_pago?`<tr><td class="chico">${L('Crédito / pago','Credit / terms')}</td><td>${esc(p.terminos_pago)}</td></tr>`:''}
+    ${p.pedido_minimo!=null?`<tr><td class="chico">${L('Pedido mínimo','Minimum order')}</td><td>${dinero(p.pedido_minimo)}</td></tr>`:''}
+    ${p.dias_entrega!=null?`<tr><td class="chico">${L('Entrega','Lead time')}</td><td>${p.dias_entrega} ${L('días','days')}</td></tr>`:''}
+  </table></div>
+  <div class="tarjeta" style="border-left:4px solid var(--rojo)"><div style="font-weight:700">📋 ${L('Cómo pedirle','How to order')}: ${tN(CANALES_P,p.canal_pedido)}</div>${p.instrucciones_pedido?`<div style="white-space:pre-wrap;margin-top:4px">${esc(p.instrucciones_pedido)}</div>`:`<div class="chico">${L('Sin instrucciones todavía.','No instructions yet.')}</div>`}${p.notas?`<div class="chico" style="margin-top:6px;white-space:pre-wrap">${esc(p.notas)}</div>`:''}</div>
+  <div class="fila entre" style="margin:14px 2px 8px"><h3 style="margin:0">${L('Contactos','Contacts')}</h3>${puedeProv()?`<button class="btn s mini" id="nuevoContacto">+ ${L('Contacto','Contact')}</button>`:''}</div>
+  ${S.contactoForm!==undefined?formContacto(S.contactoForm?cs.find(c=>c.id===S.contactoForm)||{}:{},p.id):''}
+  ${cs.map(c=>`<div class="tarjeta"><div class="fila entre"><strong>${esc(c.nombre)}</strong><span class="chip negocio">${tN(ROLES_PROV,c.rol)}</span></div>
+    <div class="chico">${L('Prefiere','Prefers')} ${tN(CANALES_P,c.canal)}${c.idioma?' · '+tN(IDIOMAS_P,c.idioma):''}${c.notas?' · '+esc(c.notas):''}</div>
+    <div class="btns" style="margin-top:6px">${c.correo?`<a class="btn s mini" href="mailto:${esc(c.correo)}">✉ ${esc(c.correo)}</a>`:''}${c.telefono?`<a class="btn s mini" href="tel:${esc(digitos(c.telefono))}">📞 ${esc(c.telefono)}</a>`:''}${c.whatsapp?`<a class="btn s mini" href="https://wa.me/${digitos(c.whatsapp)}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${puedeProv()?`<button class="btn s mini editContacto" data-id="${c.id}">✎</button><button class="btn s mini borrarContacto" data-id="${c.id}">🗑</button>`:''}</div></div>`).join('')||`<div class="chico" style="margin:0 2px 8px">${L('Agrega a quién le hablas para cada cosa: quién abre la cuenta, quién ve el crédito, quién toma los pedidos y soporte.','Add who you talk to for each thing: account setup, credit, orders and support.')}</div>`}
+  ${puedeProv()?`<h3 style="margin:14px 2px 8px">✨ ${L('Redactar con IA','Draft with AI')}</h3><div class="tarjeta" id="cajaIA"><div class="filtrosHoja">
+    <label class="chico">${L('Para','To')}<select id="iaContacto"><option value="">${L('Al equipo (sin persona)','The team (no person)')}</option>${cs.map(c=>`<option value="${c.id}" ${S.iaPrefill?.contacto==c.id?'selected':''}>${esc(c.nombre)} · ${tN(ROLES_PROV,c.rol)}</option>`).join('')}</select></label>
+    <label class="chico">${L('Para qué','Purpose')}<select id="iaMotivo">${[['pedido',L('Hacer un pedido','Place an order')],['cotizacion',L('Pedir cotización','Ask for a quote')],['seguimiento',L('Seguimiento de pedido','Order follow-up')],['credito',L('Crédito / términos','Credit / terms')],['cuenta',L('Abrir cuenta','Open an account')],['reclamo',L('Reclamo','Complaint')],['muestras',L('Pedir muestras','Request samples')],['otro',L('Otro','Other')]].map(([k,t])=>`<option value="${k}" ${(S.iaPrefill?.motivo||'pedido')===k?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label class="chico">${L('Como','As')}<select id="iaCanal"><option value="correo">${L('Correo','Email')}</option><option value="whatsapp">WhatsApp / ${L('mensaje','text')}</option></select></label>
+    <label class="chico">${L('Idioma','Language')}<select id="iaIdioma"><option value="">${L('El del contacto / proveedor','Contact / supplier language')}</option>${opciones(IDIOMAS_P,'')}</select></label>
+  </div><label class="chico">${L('Qué quieres decir (en español está bien)','What do you want to say (Spanish is fine)')}<textarea id="iaDetalles" rows="3" placeholder="${L('Ej. Necesito 20 cajas de tijeras M2R, ¿me pueden dar precio por volumen? Envío a Lyons, KS.','E.g. I need 20 boxes of M2R snips, can I get a volume price? Ship to Lyons, KS.')}">${esc(S.iaPrefill?.detalles||'')}</textarea></label>
+  <div class="btns"><button class="btn p" id="iaGenerar">✨ ${L('Redactar','Draft')}</button></div>
+  ${ia?`<div style="margin-top:10px">${ia.resumen_es?`<div class="chico" style="margin-bottom:6px">🇲🇽 ${esc(ia.resumen_es)}</div>`:''}${ia.asunto?`<label class="chico">${L('Asunto','Subject')}<input type="text" id="iaAsunto" value="${esc(ia.asunto)}"></label>`:''}<label class="chico">${L('Mensaje','Message')}<textarea id="iaCuerpo" rows="10">${esc(ia.cuerpo||'')}</textarea></label>
+    <div class="btns"><button class="btn s" id="iaCopiar">📋 ${L('Copiar','Copy')}</button>${ia.para?`<a class="btn s" id="iaMail" href="#">✉ ${L('Abrir en correo','Open in email')}</a>`:''}${ia.whatsapp?`<a class="btn s" id="iaWa" href="#">💬 WhatsApp</a>`:''}</div></div>`:''}</div>`:''}
+  <div class="fila entre" style="margin:14px 2px 8px"><h3 style="margin:0">${L('Pedidos','Orders')}</h3>${puedeProv()?`<button class="btn s mini" id="nuevoPedidoP">+ ${L('Pedido','Order')}</button>`:''}</div>
+  ${S.pedidoForm!==undefined?formPedido(S.pedidoForm?ps.find(o=>o.id===S.pedidoForm)||{}:{},p.id):''}
+  <div class="tarjeta">${ps.map(filaPedido).join('')||`<div class="chico">${L('Sin pedidos registrados.','No orders yet.')}</div>`}</div>
+  <h3 style="margin:14px 2px 8px">${L('Productos que te surte (de Shopify)','Products they supply (from Shopify)')}</h3>
+  <div class="tarjeta">${vs.length?`<table><tr><th>${L('Producto','Product')}</th><th class="r">${L('Costo','Cost')}</th><th class="r">${L('Hay','Stock')}</th><th class="r">${L('Vend. 90d','Sold 90d')}</th></tr>${vs.sort((a,b)=>(vend[b.id]||0)-(vend[a.id]||0)).map(v=>`<tr><td>${esc(v.p.titulo)}<div class="chico">${esc(v.sku||'')}${v.p.estado!=='ACTIVE'?' · '+L('borrador','draft'):''}</div></td><td class="r">${v.costo!=null?dinero(v.costo):'—'}</td><td class="r">${v.inventario!=null&&v.inventario<=2&&v.p.estado==='ACTIVE'?`<span class="chip pend">${v.inventario}</span>`:(v.inventario??'—')}</td><td class="r">${vend[v.id]||0}</td></tr>`).join('')}</table>${borr?`<div class="chico" style="margin-top:4px">+ ${borr} ${L('productos en borrador (no se muestran)','draft products (hidden)')}</div>`:''}`:`<div class="chico">${L('Pon en "Editar" las marcas que te surte este proveedor (como aparecen en Shopify) y aquí salen sus productos.','Set the brands this supplier provides under "Edit" (as in Shopify) and their products show here.')}</div>`}</div>`;
+}
+function enganchaFormsProv(){
+  document.getElementById('cancelarProv')?.addEventListener('click',()=>{S.provNuevo=false;S.provEditar=false;pintar();});
+  document.querySelectorAll('.addMarca').forEach(a=>a.onclick=e=>{e.preventDefault();const i=document.querySelector('#formProv [name=marcas]');const xs=i.value.split(',').map(x=>x.trim()).filter(Boolean);if(!xs.includes(a.dataset.m))xs.push(a.dataset.m);i.value=xs.join(', ');});
+  document.getElementById('guardarProv')?.addEventListener('click',async e=>{
+    const d=datosForm(document.getElementById('formProv')); if(!d.nombre) return toast(L('Falta el nombre','Name is required'));
+    d.marcas=(d.marcas||'').split(',').map(x=>x.trim()).filter(Boolean); d.actualizado=new Date().toISOString();
+    const id=e.currentTarget.dataset.id;
+    const r=id?await sb.from('proveedores').update(d).eq('id',id).select().single():await sb.from('proveedores').insert(d).select().single();
+    if(r.error) return toast('Error: '+r.error.message);
+    S.provNuevo=false;S.provEditar=false;S.provSel=r.data.id; await cargarProveedores(); toast(L('Guardado','Saved')); pintar();
+  });
+  document.getElementById('borrarProv')?.addEventListener('click',async e=>{
+    if(!confirm(L('¿Borrar este proveedor con sus contactos y pedidos?','Delete this supplier with its contacts and orders?'))) return;
+    const {error}=await sb.from('proveedores').delete().eq('id',e.currentTarget.dataset.id); if(error) return toast('Error: '+error.message);
+    S.provSel=null;S.provEditar=false; await cargarProveedores(); pintar();
+  });
+  document.querySelectorAll('.formContacto').forEach(f=>{
+    f.querySelector('.cancelarContacto').onclick=()=>{S.contactoForm=undefined;pintar();};
+    f.querySelector('.guardarContacto').onclick=async()=>{
+      const d=datosForm(f); if(!d.nombre) return toast(L('Falta el nombre','Name is required')); d.proveedor_id=+f.dataset.prov;
+      const r=f.dataset.id?await sb.from('proveedor_contactos').update(d).eq('id',f.dataset.id):await sb.from('proveedor_contactos').insert(d);
+      if(r.error) return toast('Error: '+r.error.message); S.contactoForm=undefined; await cargarProveedores(); pintar();
+    };
+  });
+  document.querySelectorAll('.formPedido').forEach(f=>{
+    f.querySelector('.cancelarPedido').onclick=()=>{S.pedidoForm=undefined;pintar();};
+    f.querySelector('.borrarPedido')?.addEventListener('click',async()=>{ if(!confirm(L('¿Borrar este pedido?','Delete this order?')))return; const {error}=await sb.from('pedidos_proveedor').delete().eq('id',f.dataset.id); if(error) return toast('Error: '+error.message); S.pedidoForm=undefined; await cargarProveedores(); pintar(); });
+    f.querySelector('.guardarPedido').onclick=async()=>{
+      const d=datosForm(f); d.proveedor_id=+d.proveedor_id; d.articulos=(d.articulos_txt||'').split('\n').map(x=>x.trim()).filter(Boolean).map(t=>({titulo:t})); delete d.articulos_txt;
+      const r=f.dataset.id?await sb.from('pedidos_proveedor').update(d).eq('id',f.dataset.id):await sb.from('pedidos_proveedor').insert(d);
+      if(r.error) return toast('Error: '+r.error.message); S.pedidoForm=undefined; await cargarProveedores(); toast(L('Guardado','Saved')); pintar();
+    };
+  });
+  document.querySelectorAll('.estadoPed').forEach(s=>s.onchange=async()=>{const {error}=await sb.from('pedidos_proveedor').update({estado:s.value}).eq('id',s.dataset.id); if(error) return toast('Error: '+error.message); await cargarProveedores(); toast(L('Actualizado','Updated'));});
+  document.querySelectorAll('.editPed').forEach(b=>b.onclick=()=>{S.pedidoForm=+b.dataset.id;pintar();});
+}
+enganchar.p_lista=()=>{
+  enganchaFormsProv();
+  document.getElementById('nuevoProv')?.addEventListener('click',()=>{S.provNuevo=true;pintar();scrollTo(0,0);});
+  const q=document.getElementById('provQ'); if(q) q.oninput=()=>{S.provQ=q.value;clearTimeout(S._pqT);S._pqT=setTimeout(()=>{pintar();const j=document.getElementById('provQ');j.focus();j.setSelectionRange(j.value.length,j.value.length);},300);};
+  document.querySelectorAll('.abrirProv').forEach(el=>el.onclick=()=>{S.provSel=+el.dataset.id;S.iaRes=null;S.iaPrefill=null;S.contactoForm=undefined;S.pedidoForm=undefined;pintar();scrollTo(0,0);});
+  document.getElementById('volverProv')?.addEventListener('click',()=>{S.provSel=null;S.provEditar=false;S.iaRes=null;S.iaPrefill=null;pintar();});
+  document.getElementById('editarProv')?.addEventListener('click',()=>{S.provEditar=true;pintar();scrollTo(0,0);});
+  document.getElementById('nuevoContacto')?.addEventListener('click',()=>{S.contactoForm=null;pintar();});
+  document.querySelectorAll('.editContacto').forEach(b=>b.onclick=()=>{S.contactoForm=+b.dataset.id;pintar();});
+  document.querySelectorAll('.borrarContacto').forEach(b=>b.onclick=async()=>{ if(!confirm(L('¿Borrar este contacto?','Delete this contact?')))return; const {error}=await sb.from('proveedor_contactos').delete().eq('id',b.dataset.id); if(error) return toast('Error: '+error.message); await cargarProveedores(); pintar(); });
+  document.getElementById('nuevoPedidoP')?.addEventListener('click',()=>{S.pedidoForm=null;pintar();});
+  document.getElementById('iaGenerar')?.addEventListener('click',async e=>{
+    const b=e.currentTarget; b.disabled=true; b.textContent='✨ '+L('Redactando…','Drafting…');
+    const body={proveedor_id:S.provSel,contacto_id:document.getElementById('iaContacto').value||null,motivo:document.getElementById('iaMotivo').value,canal:document.getElementById('iaCanal').value,idioma:document.getElementById('iaIdioma').value||null,detalles:document.getElementById('iaDetalles').value,articulos:S.iaPrefill?.articulos||[]};
+    S.iaPrefill={...(S.iaPrefill||{}),contacto:body.contacto_id,motivo:body.motivo,detalles:body.detalles};
+    const r=await sb.functions.invoke('ia',{body});
+    let err=r.error?.message; if(r.error){try{const j=await r.error.context.json();err=j.error||err;}catch(_){}} if(!err&&r.data?.error) err=r.data.error;
+    if(err){ b.disabled=false; b.textContent='✨ '+L('Redactar','Draft'); return toast('Error: '+err); }
+    S.iaRes=r.data; pintar(); document.getElementById('cajaIA')?.scrollIntoView({behavior:'smooth'});
+  });
+  const cuerpo=()=>document.getElementById('iaCuerpo')?.value||'', asunto=()=>document.getElementById('iaAsunto')?.value||'';
+  document.getElementById('iaCopiar')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText((asunto()?asunto()+'\n\n':'')+cuerpo());toast(L('Copiado','Copied'));}catch(_){toast(L('No se pudo copiar','Could not copy'));}});
+  document.getElementById('iaMail')?.addEventListener('click',e=>{e.preventDefault();location.href=`mailto:${encodeURIComponent(S.iaRes.para)}?subject=${encodeURIComponent(asunto())}&body=${encodeURIComponent(cuerpo())}`;});
+  document.getElementById('iaWa')?.addEventListener('click',e=>{e.preventDefault();window.open(`https://wa.me/${digitos(S.iaRes.whatsapp)}?text=${encodeURIComponent(cuerpo())}`,'_blank');});
+};
+function vPPedidos(){
+  if(!S.prov?.cargado) return `<div class="vacio">${L('Cargando…','Loading…')}</div>`;
+  const f=S.pedFil||'abiertos';
+  const xs=S.prov.pedidos.filter(o=>f==='todos'?true:f==='abiertos'?!['recibido','cancelado'].includes(o.estado):o.estado===f);
+  const abiertos=S.prov.pedidos.filter(o=>!['recibido','cancelado'].includes(o.estado));
+  return `<div class="fila entre"><h2>${L('Pedidos a proveedores','Supplier orders')}</h2>${puedeProv()&&S.prov.lista.length?`<button class="btn p mini" id="nuevoPedido">+ ${L('Nuevo','New')}</button>`:''}</div>
+  <div class="tarjeta"><div class="kpis"><div class="kpi"><div class="l">${L('Pedidos abiertos','Open orders')}</div><div class="v">${abiertos.length}</div></div><div class="kpi"><div class="l">${L('Por llegar ($)','Incoming ($)')}</div><div class="v">${dinero(abiertos.reduce((a,o)=>a+(+o.total||0),0))}</div></div></div></div>
+  <div class="filtros" id="pedFil">${[['abiertos',L('Abiertos','Open')],['recibido',L('Recibidos','Received')],['todos',L('Todos','All')]].map(([k,t])=>`<button data-f="${k}" class="${f===k?'act':''}">${t}</button>`).join('')}</div>
+  ${S.pedidoForm!==undefined?formPedido(S.pedidoForm?S.prov.pedidos.find(o=>o.id===S.pedidoForm)||{}:{},null):''}
+  <div class="tarjeta">${xs.map(filaPedido).join('')||`<div class="chico">${S.prov.lista.length?L('Sin pedidos aquí.','No orders here.'):L('Primero agrega un proveedor.','Add a supplier first.')}</div>`}</div>`;
+}
+enganchar.p_pedidos=()=>{enganchaFormsProv();document.querySelectorAll('#pedFil button').forEach(b=>b.onclick=()=>{S.pedFil=b.dataset.f;pintar();});document.getElementById('nuevoPedido')?.addEventListener('click',()=>{S.pedidoForm=null;pintar();scrollTo(0,0);});};
+function vPReabastecer(){
+  if(!S.prov?.cargado) return `<div class="vacio">${L('Cargando…','Loading…')}</div>`;
+  const u=S.umbral??3, vend=vendidas90();
+  const pm=new Map(S.shop.prods.map(x=>[x.id,x]));
+  const bajos=S.shop.vars.map(v=>({...v,p:pm.get(v.producto_id)})).filter(v=>v.p?.estado==='ACTIVE'&&v.inventario!=null&&v.inventario<=u);
+  const grupos=new Map();
+  bajos.forEach(v=>{const pr=S.prov.lista.find(p=>marcasDe(p).includes((v.p.proveedor||'').toLowerCase()));const k=pr?pr.id:'sin';if(!grupos.has(k))grupos.set(k,{pr,items:[]});grupos.get(k).items.push(v);});
+  const sug=v=>Math.max(5,Math.ceil((vend[v.id]||0)/3)*2); // ~2 meses de venta, mínimo 5
+  return `<h2>${L('Reabastecer','Restock')}</h2>
+  <div class="tarjeta fila entre"><span class="chico">${L('Productos activos con','Active products with')}</span><select id="umbral" style="width:auto">${[0,1,2,3,5,10].map(n=>`<option ${n===u?'selected':''}>${n}</option>`).join('')}</select><span class="chico">${L('piezas o menos','or fewer units')}</span></div>
+  ${[...grupos.values()].map(g=>`<div class="tarjeta"><div class="fila entre"><strong>${g.pr?esc(g.pr.nombre):L('Sin proveedor asignado','No supplier assigned')}</strong>${g.pr&&puedeProv()?`<button class="btn p mini pedirIA" data-id="${g.pr.id}">✨ ${L('Pedir con IA','Order with AI')}</button>`:''}</div>
+    ${g.pr?`<div class="chico">${L('Pedir por','Order via')} ${tN(CANALES_P,g.pr.canal_pedido)}${g.pr.pedido_minimo!=null?' · '+L('mínimo','minimum')+' '+dinero(g.pr.pedido_minimo):''}</div>`:`<div class="chico">${L('Asigna la marca a un proveedor (Proveedores → Editar → Marcas).','Assign the brand to a supplier (Suppliers → Edit → Brands).')}</div>`}
+    <table><tr><th>${L('Producto','Product')}</th><th class="r">${L('Hay','Stock')}</th><th class="r">${L('Vend. 90d','Sold 90d')}</th><th class="r">${L('Sugerido','Suggested')}</th></tr>${g.items.map(v=>`<tr><td>${esc(v.p.titulo)}<div class="chico">${esc(v.sku||'')} · ${esc(v.p.proveedor||'')}</div></td><td class="r">${v.inventario}</td><td class="r">${vend[v.id]||0}</td><td class="r">${sug(v)}</td></tr>`).join('')}</table></div>`).join('')||`<div class="vacio">${L('Nada por reabastecer. 👍','Nothing to restock. 👍')}</div>`}
+  <p class="chico" style="margin:6px 2px">${L('Sugerido = lo que vendes en unos 2 meses (mínimo 5). Ajústalo a tu criterio.','Suggested = about 2 months of sales (minimum 5). Adjust as you see fit.')}</p>`;
+}
+enganchar.p_reabastecer=()=>{
+  document.getElementById('umbral').onchange=e=>{S.umbral=+e.target.value;pintar();};
+  document.querySelectorAll('.pedirIA').forEach(b=>b.onclick=()=>{
+    const pr=S.prov.lista.find(p=>p.id===+b.dataset.id), vend=vendidas90(), u=S.umbral??3;
+    const items=variantesDe(pr).filter(v=>v.p.estado==='ACTIVE'&&v.inventario!=null&&v.inventario<=u).map(v=>({titulo:v.p.titulo,sku:v.sku,cantidad:Math.max(5,Math.ceil((vend[v.id]||0)/3)*2)}));
+    const cp=S.prov.contactos.find(c=>c.proveedor_id===pr.id&&c.rol==='pedidos');
+    S.iaPrefill={motivo:'pedido',contacto:cp?.id||'',articulos:items,detalles:L('Quiero hacer este pedido (revisa las cantidades):\n','I want to place this order (check quantities):\n')+items.map(i=>`${i.cantidad} x ${i.titulo}${i.sku?' ('+i.sku+')':''}`).join('\n')};
+    S.iaRes=null; S.provSel=pr.id; S.vista='p_lista'; pintar(); setTimeout(()=>document.getElementById('cajaIA')?.scrollIntoView({behavior:'smooth'}),100);
+  });
+};
+
 async function iniciar(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session) return pintarLogin();
