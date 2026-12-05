@@ -934,23 +934,7 @@ async function abrirPlaid(itemId){
   }catch(e){ toast(e.message); }
 }
 enganchar.ajustes=()=>{
-  document.getElementById('csvShopify')?.addEventListener('change',async e=>{
-    const f=e.target.files[0]; if(!f) return; const msg=document.getElementById('csvShopifyMsg');
-    msg.textContent=L('Leyendo archivo…','Reading file…');
-    try{
-      const {ordenes,lineas}=leerCsvShopify(await f.text());
-      if(!ordenes.length) throw new Error(L('No encontré órdenes en el archivo. ¿Es la exportación de órdenes de Shopify?','No orders found. Is this the Shopify order export?'));
-      let tot={ordenes:0,lineas:0};
-      for(let i=0;i<ordenes.length;i+=300){
-        const lote=ordenes.slice(i,i+300), ids=new Set(lote.map(o=>o.id));
-        msg.textContent=L(`Subiendo ${Math.min(i+300,ordenes.length)} de ${ordenes.length}…`,`Uploading ${Math.min(i+300,ordenes.length)} of ${ordenes.length}…`);
-        const {data,error}=await sb.rpc('importar_shopify',{p_ordenes:lote,p_lineas:lineas.filter(l=>ids.has(l.orden_id))});
-        if(error) throw error; tot.ordenes+=data.ordenes; tot.lineas+=data.lineas;
-      }
-      msg.textContent=L(`Listo: ${tot.ordenes} órdenes nuevas de ${ordenes.length} en el archivo (las demás ya estaban).`,`Done: ${tot.ordenes} new orders out of ${ordenes.length} in the file (the rest were already there).`);
-      S.shop=null; toast(L('Historial de Shopify cargado','Shopify history loaded'));
-    }catch(err){ msg.textContent='Error: '+(err.message||err); }
-  });
+  document.getElementById('csvShopify')?.addEventListener('change',subirCsvShopify);
   const guardarRes=async(c)=>{ const {error}=await sb.from('configuracion').update(c).eq('id',1); if(error) return toast('Error: '+error.message); Object.assign(S.conf,c); toast(L('Guardado','Saved')); };
   document.getElementById('resActivo')?.addEventListener('change',e=>guardarRes({resumen_activo:e.target.checked}));
   document.getElementById('resHora')?.addEventListener('change',e=>guardarRes({resumen_hora:+e.target.value}));
@@ -1041,9 +1025,11 @@ function cabeceraVentas(){
   return `<div class="fila entre"><div class="chico">${esc(i?.tienda||'Shopify')} · ${L('actualizado','updated')} ${i?.ultima_sync?new Date(i.ultima_sync).toLocaleString(loc(),{dateStyle:'short',timeStyle:'short'}):'—'}</div>
     ${['dueno','admin'].includes(S.rol)?`<button class="btn s mini" id="refrescarShop">↻ ${L('Actualizar','Refresh')}</button>`:''}</div>
     ${i?.error?`<div class="avisoBanco rojo"><span>⚠️ ${L('Falló la última actualización de Shopify:','The last Shopify update failed:')} ${esc(i.error)}</span></div>`:''}
-    ${i?.scopes&&!/read_all_orders/.test(i.scopes)?`<div class="chico" style="margin:4px 2px 10px">ℹ️ ${L(`Shopify solo deja ver los últimos 60 días de órdenes (hay datos desde el ${desde}). Para el historial completo, sube la exportación de órdenes de Shopify en Ajustes.`,`Shopify only allows the last 60 days of orders (data since ${desde}). For full history, upload the Shopify order export in Settings.`)}</div>`:''}`;
+    ${i?.scopes&&!/read_all_orders/.test(i.scopes)?`<div class="chico" style="margin:4px 2px 10px">ℹ️ ${L(`Shopify solo deja ver los últimos 60 días de órdenes (hay datos desde el ${desde}). Para el historial completo, sube aquí la exportación de órdenes de Shopify (Orders → Export → All orders → CSV for Excel).`,`Shopify only allows the last 60 days of orders (data since ${desde}). For full history, upload the Shopify order export here (Orders → Export → All orders → CSV for Excel).`)}
+      ${['dueno','admin'].includes(S.rol)?`<label class="btn s mini" style="display:inline-block;margin-top:6px;cursor:pointer">📤 ${L('Subir historial (CSV)','Upload history (CSV)')}<input type="file" id="csvShopify2" accept=".csv,text/csv" style="display:none"></label><span class="chico" id="csvShopifyMsg" style="margin-left:6px"></span>`:''}</div>`:''}`;
 }
 function enganchaCabecera(){
+  document.getElementById('csvShopify2')?.addEventListener('change',subirCsvShopify);
   document.getElementById('refrescarShop')?.addEventListener('click',async e=>{
     const b=e.currentTarget; b.disabled=true; b.textContent='↻ '+L('Buscando…','Checking…');
     const r=await llamarShopify({action:'sync'});
@@ -1201,6 +1187,23 @@ function leerCsvShopify(texto){
   });
   return {ordenes,lineas};
 }
+async function subirCsvShopify(e){
+    const f=e.target.files[0]; if(!f) return; const msg=document.getElementById('csvShopifyMsg');
+    msg.textContent=L('Leyendo archivo…','Reading file…');
+    try{
+      const {ordenes,lineas}=leerCsvShopify(await f.text());
+      if(!ordenes.length) throw new Error(L('No encontré órdenes en el archivo. ¿Es la exportación de órdenes de Shopify?','No orders found. Is this the Shopify order export?'));
+      let tot={ordenes:0,lineas:0};
+      for(let i=0;i<ordenes.length;i+=300){
+        const lote=ordenes.slice(i,i+300), ids=new Set(lote.map(o=>o.id));
+        msg.textContent=L(`Subiendo ${Math.min(i+300,ordenes.length)} de ${ordenes.length}…`,`Uploading ${Math.min(i+300,ordenes.length)} of ${ordenes.length}…`);
+        const {data,error}=await sb.rpc('importar_shopify',{p_ordenes:lote,p_lineas:lineas.filter(l=>ids.has(l.orden_id))});
+        if(error) throw error; tot.ordenes+=data.ordenes; tot.lineas+=data.lineas;
+      }
+      msg.textContent=L(`Listo: ${tot.ordenes} órdenes nuevas de ${ordenes.length} en el archivo (las demás ya estaban).`,`Done: ${tot.ordenes} new orders out of ${ordenes.length} in the file (the rest were already there).`);
+      S.shop=null; toast(L('Historial de Shopify cargado','Shopify history loaded')); if(esVentas()) pintar();
+    }catch(err){ msg.textContent='Error: '+(err.message||err); }
+  }
 async function iniciar(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session) return pintarLogin();
