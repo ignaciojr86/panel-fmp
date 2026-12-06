@@ -501,7 +501,7 @@ function calcular(lista){
     const m=+t.monto;
     if(t.tipo==='transferencia') continue;
     if(t.tipo==='ingreso'||t.tipo==='reembolso'){ if(m>0){ r.entro+=m; const k=t.categoria_id||0; r.porIng[k]=(r.porIng[k]||0)+m; if(t.ambito==='negocio') r.entroNeg+=m; } else r.gastos+=-m; continue; }
-    if(t.tipo==='pago_deuda'){ r.deudas+=-m; continue; }
+    if(t.tipo==='pago_deuda'){ if(m<0) r.deudas+=-m; continue; }  // solo la salida del banco; la entrada en la tarjeta/préstamo es el mismo dinero
     if(m<0){
       r.gastos+=-m;
       if(t.tipo==='interes'||t.tipo==='comision') r.intereses+=-m;
@@ -534,14 +534,16 @@ function vReportes(){
   const ingNegAnio=S.tx.filter(t=>t.fecha.startsWith(anio) && t.ambito==='negocio' && t.monto>0 && t.tipo==='ingreso');
   const porPlat={}; for(const t of ingNegAnio){ const c=catPorId(t.categoria_id); const k=c?catN(c):L('Sin categoría','Uncategorized'); porPlat[k]=(porPlat[k]||0)+(+t.monto); }
   const brutoNeg=Object.values(porPlat).reduce((a,b)=>a+b,0);
-  const deudasMes=delMes.filter(t=>t.tipo==='pago_deuda'); const porDeuda={};
+  // Pagos a deudas: solo la salida del banco (la entrada en la tarjeta o préstamo es el mismo dinero)
+  const deudasMes=delMes.filter(t=>t.tipo==='pago_deuda'&&+t.monto<0); const porDeuda={};
   for(const t of deudasMes){ porDeuda[t.comercio]=(porDeuda[t.comercio]||0)+(-t.monto); }
-  const recMes=S.rec.filter(x=>x.decision!=='cancelada').reduce((s,x)=>s+(+x.monto_tipico||0),0);
+  const intPer=datosIntereses().filter(x=>enPeriodo({fecha:x.fecha})); const intTot=intPer.reduce((a,x)=>a+x.interes+x.cargo,0);
+  const recAct=S.rec.filter(x=>x.decision!=='cancelada'&&x.activo!==false); const recMes=recAct.reduce((s,x)=>s+(+x.monto_tipico||0)*(({semanal:52/12,quincenal:26/12,bimestral:1/2,trimestral:1/3,anual:1/12})[x.frecuencia]??1),0);
   return `
   <div class="solo-print"><h2 style="margin:0">${L('Panel FMP – Reporte financiero','FMP Panel – Financial report')}</h2><p class="chico">Flat Metal Patterns LLC · ${esc(S.yo?.nombre||'')}<br>${esc(nombrePeriodo())} · ${L('impreso el','printed on')} ${new Date().toLocaleDateString(loc())}</p></div>
   <h2 class="noprint">${L('Reportes','Reports')}</h2>
   <div class="noprint">
-    <div class="filtros">${[['mes',L('Por mes','Monthly')],['anio',L('Por año','Yearly')],['rango',L('Fechas a elegir','Custom dates')]].map(([k,t])=>`<button data-m="${k}" class="${S.modo===k?'act':''}">${t}</button>`).join('')}</div>
+    <div class="filtros repModo">${[['mes',L('Por mes','Monthly')],['anio',L('Por año','Yearly')],['rango',L('Fechas a elegir','Custom dates')]].map(([k,t])=>`<button data-m="${k}" class="${S.modo===k?'act':''}">${t}</button>`).join('')}</div>
     ${S.modo==='mes'?`<select id="selmes" style="margin-bottom:10px">${meses.map(m=>`<option value="${m}" ${m===S.mes?'selected':''}>${nombreMes(m)}</option>`).join('')}</select>`:''}
     ${S.modo==='anio'?`<select id="selanio" style="margin-bottom:10px">${anios.map(a=>`<option ${a===S.anio?'selected':''}>${a}</option>`).join('')}</select>`:''}
     ${S.modo==='rango'?`<div class="periodo"><div><label class="l">${L('Desde','From')}</label><input type="date" id="desde" value="${S.desde}" style="width:100%;padding:9px;border:1px solid var(--gris3);border-radius:10px"></div><div><label class="l">${L('Hasta','To')}</label><input type="date" id="hasta" value="${S.hasta}" style="width:100%;padding:9px;border:1px solid var(--gris3);border-radius:10px"></div></div>`:''}
@@ -573,11 +575,11 @@ function vReportes(){
   <div class="tarjeta">
     <h3>${L('Pagos a tarjetas y préstamos','Credit card & loan payments')}</h3>
     ${Object.keys(porDeuda).length?`<table>${Object.entries(porDeuda).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${dinero(v)}</td></tr>`).join('')}</table>`:`<div class="chico">${L('Sin pagos en este periodo.','No payments in this period.')}</div>`}
-    <p class="chico" style="margin-bottom:0">${L('Intereses cobrados en el periodo:','Interest charged in this period:')} <strong>${dinero(r.intereses)}</strong>.</p>
+    <p class="chico" style="margin-bottom:0">${L('Intereses y cargos en el periodo (préstamos, tarjetas y estados de cuenta):','Interest & fees in this period (loans, cards and statements):')} <strong>${dinero(intTot)}</strong>. <a href="#" id="repIntereses" class="noprint" onclick="return false">${L('Ver detalle','See details')} ›</a></p>
   </div>
   <div class="tarjeta">
     <h3>${L('Cobros fijos activos','Active recurring charges')}</h3>
-    <div class="fila entre"><span>${S.rec.filter(x=>x.decision!=='cancelada').length} ${L('cobros que se repiten','recurring charges')}</span><span class="monto">≈ ${dinero(recMes)} / ${L('mes','month')}</span></div>
+    <div class="fila entre"><span>${recAct.length} ${L('cobros que se repiten','recurring charges')}</span><span class="monto">≈ ${dinero(recMes)} / ${L('mes','month')}</span></div>
   </div>
   <div class="tarjeta">
     <h3>${L(`Negocio ${anio} para taxes (Schedule C)`,`Business ${anio} for taxes (Schedule C)`)}</h3>
@@ -591,7 +593,8 @@ function vReportes(){
   ${S.imprimirLista?`<div class="tarjeta"><h3>${L('Movimientos','Transactions')} · ${esc(nombrePeriodo())}</h3><table class="lista"><tr><th>${L('Fecha','Date')}</th><th>${L('Comercio','Merchant')}</th><th>${L('Categoría','Category')}</th><th class="r">${L('Monto','Amount')}</th></tr>${[...delMes].sort((a,b)=>a.fecha.localeCompare(b.fecha)).map(t=>`<tr><td>${fechaLarga(t.fecha)}</td><td>${esc(t.comercio||'')}${t.ambito==='negocio'?` <b>(${L('N','B')})</b>`:''}</td><td>${esc(catN(catPorId(t.categoria_id))||L('Sin categoría','Uncategorized'))}</td><td class="r">${dinero(t.monto)}</td></tr>`).join('')}</table><p class="chico">${L('(N) = gasto del negocio','(B) = business transaction')}</p></div>`:''}`;
 }
 enganchar.reportes=()=>{
-  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{S.modo=b.dataset.m;pintar();});
+  document.querySelectorAll('.repModo [data-m]').forEach(b=>b.onclick=()=>{S.modo=b.dataset.m;pintar();});
+  document.getElementById('repIntereses')?.addEventListener('click',()=>{S.vista='intereses';pintar();scrollTo(0,0);});
   document.querySelectorAll('.lineacat.clic').forEach(el=>el.onclick=()=>{S.abierta=S.abierta==el.dataset.cat?null:el.dataset.cat;pintar();});
   document.querySelectorAll('.cambiaCat').forEach(b=>b.onclick=async(e)=>{e.stopPropagation(); const c=await elegirCategoria(+b.dataset.cat); if(!c) return; await cambiarCategoria(b.dataset.id,c); pintar();});
   document.querySelectorAll('.verHoja').forEach(b=>b.onclick=()=>{
