@@ -221,7 +221,7 @@ async function cargarTodo(){
     traerTodas(),
     sb.from('categorias').select('*').order('ambito').order('orden'),
     sb.from('cuentas').select('*').order('id'),
-    sb.from('recurrentes').select('*').order('monto_tipico',{ascending:false}),
+    sb.from('recurrentes').select('*').eq('oculto',false).order('monto_tipico',{ascending:false}),
     sb.from('por_cancelar').select('*').order('hecho').order('creado',{ascending:false}),
   ]);
   for(const r of [tx,cats,cu,rec,pc]) if(r.error) console.warn(r.error);
