@@ -826,6 +826,18 @@ function datosIntereses(){
     }
   });
   (S.ec||[]).forEach(e=>{const c=cu.get(e.cuenta_id); if(c) out.push({fecha:e.fecha_corte,cuenta:c,interes:+e.intereses||0,cargo:+e.cargos||0,capital:0,ec:true});});
+  // Préstamos que no desglosan el interés (ej. Meritrust): se estima con la tasa, yendo de hoy hacia atrás pago por pago
+  S.cuentas.filter(c=>c.activa&&c.tipo==='prestamo'&&+c.apr>0&&+c.saldo_actual>0&&!out.some(x=>x.cuenta.id===c.id)).forEach(c=>{
+    const pagos=S.tx.filter(t=>t.cuenta_id===c.id&&+t.monto>0).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+    let saldo=+c.saldo_actual;
+    for(let i=0;i<pagos.length;i++){
+      const p=+pagos[i].monto, ant=pagos[i+1];
+      const dias=ant?Math.max(1,(new Date(pagos[i].fecha)-new Date(ant.fecha))/864e5):30;
+      const r=(+c.apr/100)*dias/365, antes=(saldo+p)/(1+r), int=antes*r;
+      out.push({fecha:pagos[i].fecha,cuenta:c,interes:Math.round(int*100)/100,cargo:0,capital:Math.round((p-int)*100)/100,est:true});
+      saldo=antes;
+    }
+  });
   return out;
 }
 function vIntereses(){
@@ -833,14 +845,14 @@ function vIntereses(){
   const desde=per==='anio'?`${y}-01-01`:per==='ant'?`${+y-1}-01-01`:new Date(Date.now()-365*864e5).toISOString().slice(0,10);
   const hasta=per==='ant'?`${+y-1}-12-31`:h;
   const xs=datosIntereses().filter(x=>x.fecha>=desde&&x.fecha<=hasta);
-  const porC=new Map(); xs.forEach(x=>{const k=x.cuenta.id;const a=porC.get(k)||{c:x.cuenta,i:0,f:0,k:0,n:0};a.i+=x.interes;a.f+=x.cargo;a.k+=x.capital;a.n++;porC.set(k,a);});
+  const porC=new Map(); xs.forEach(x=>{const k=x.cuenta.id;const a=porC.get(k)||{c:x.cuenta,i:0,f:0,k:0,n:0,est:false};a.i+=x.interes;a.f+=x.cargo;a.k+=x.capital;a.n++;if(x.est)a.est=true;porC.set(k,a);});
   const filas=[...porC.values()].sort((a,b)=>(b.i+b.f)-(a.i+a.f));
   const tot=filas.reduce((a,x)=>a+x.i+x.f,0);
   const meses={}; xs.forEach(x=>{const m=x.fecha.slice(0,7);meses[m]=(meses[m]||0)+x.interes+x.cargo;});
   const deudas=S.cuentas.filter(c=>c.activa&&['credito','prestamo'].includes(c.tipo)&&+c.saldo_actual>0);
   const costoMes=c=>c.apr?(+c.saldo_actual)*(+c.apr)/100/12:null;
   const conApr=deudas.filter(c=>c.apr).sort((a,b)=>b.apr-a.apr);
-  const sinDatos=S.cuentas.filter(c=>c.activa&&c.tipo==='credito'&&!filas.some(f=>f.c.id===c.id));
+  const sinDatos=S.cuentas.filter(c=>c.activa&&['credito','prestamo'].includes(c.tipo)&&!filas.some(f=>f.c.id===c.id));
   const max=Math.max(1,...Object.values(meses));
   return `<div class="fila entre noprint"><button class="btn s mini" id="volverDeudas">‹ ${L('Deudas','Debts')}</button><button class="btn p mini" id="imprimirInt">🖨 ${L('Imprimir / PDF','Print / PDF')}</button></div>
   <h2>${L('¿Cuánto pago de intereses?','How much do I pay in interest?')}</h2>
@@ -853,14 +865,14 @@ function vIntereses(){
   </div><div class="chico">${fechaCorta(desde)}/${desde.slice(0,4)} – ${fechaCorta(hasta)}/${hasta.slice(0,4)}. ${L('"Hoy te cuestan" = saldo × tasa ÷ 12, solo de las deudas con tasa conocida.','"Current monthly cost" = balance × APR ÷ 12, only for debts with a known APR.')}</div></div>
   <h3 style="margin:14px 2px 8px">${L('Por cuenta','By account')}</h3>
   <div class="tarjeta"><table><tr><th>${L('Cuenta','Account')}</th><th class="r">${L('Interés','Interest')}</th><th class="r">${L('Cargos','Fees')}</th><th class="r">${L('A la deuda','To principal')}</th></tr>
-  ${filas.map(f=>`<tr><td>${esc(cuentaN(f.c))}${f.c.ultimos4?` <span class="chico">…${esc(f.c.ultimos4)}</span>`:''}</td><td class="r">${dinero(f.i)}</td><td class="r">${f.f?dinero(f.f):'—'}</td><td class="r">${f.k?dinero(f.k):'—'}</td></tr>`).join('')||`<tr><td colspan="4" class="chico">${L('Sin datos de intereses en este periodo.','No interest data in this period.')}</td></tr>`}
-  </table><div class="chico" style="margin-top:4px">${L('"A la deuda" = la parte de tus pagos que sí bajó el préstamo (solo préstamos que lo desglosan).','"To principal" = the part of your payments that reduced the loan (loans that itemize it).')}</div></div>
+  ${filas.map(f=>`<tr><td>${esc(cuentaN(f.c))}${f.c.ultimos4?` <span class="chico">…${esc(f.c.ultimos4)}</span>`:''}</td><td class="r">${f.est?'≈ ':''}${dinero(f.i)}</td><td class="r">${f.f?dinero(f.f):'—'}</td><td class="r">${f.k?dinero(f.k):'—'}</td></tr>`).join('')||`<tr><td colspan="4" class="chico">${L('Sin datos de intereses en este periodo.','No interest data in this period.')}</td></tr>`}
+  </table><div class="chico" style="margin-top:4px">${L('"A la deuda" = la parte de tus pagos que sí bajó el préstamo (solo préstamos que lo desglosan).','"To principal" = the part of your payments that reduced the loan (loans that itemize it).')}${filas.some(f=>f.est)?' '+L('≈ = estimado con la tasa (APR) y el saldo, porque ese préstamo no desglosa el interés en cada pago.','≈ = estimated from the APR and balance, because that loan does not itemize interest on each payment.'):''}</div></div>
   <h3 style="margin:14px 2px 8px">${L('Mes por mes','Month by month')}</h3>
   <div class="tarjeta">${Object.keys(meses).sort().reverse().map(m=>`<div style="margin:5px 0"><div class="fila entre"><span>${esc(nombreMes(m))}</span><strong>${dinero(meses[m])}</strong></div><div class="barra" style="background:var(--gris1)"><i style="width:${meses[m]/max*100}%;background:var(--rojo)"></i></div></div>`).join('')||`<div class="chico">—</div>`}</div>
   ${conApr.length?`<h3 style="margin:14px 2px 8px">${L('¿Cuál conviene pagar primero?','Which one to pay first?')}</h3><div class="tarjeta"><table><tr><th>${L('Deuda','Debt')}</th><th class="r">${L('Tasa','APR')}</th><th class="r">${L('Saldo','Balance')}</th><th class="r">${L('Interés al mes','Interest / month')}</th></tr>
     ${conApr.map((c,i)=>`<tr><td>${i===0?'⭐ ':''}${esc(cuentaN(c))}</td><td class="r">${(+c.apr).toFixed(2)}%</td><td class="r">${dinero(c.saldo_actual)}</td><td class="r">${dinero(costoMes(c))}</td></tr>`).join('')}</table>
     <div class="chico" style="margin-top:4px">${L('Cada dólar extra que abones a la de tasa más alta (⭐) es el que más interés te ahorra.','Every extra dollar paid to the highest-APR debt (⭐) saves you the most interest.')}</div></div>`:''}
-  ${sinDatos.length?`<p class="chico" style="margin:10px 2px">${L('Sin datos de interés todavía:','No interest data yet:')} ${sinDatos.map(c=>esc(cuentaN(c))).join(', ')}. ${L('Conéctalas con Plaid o sube sus estados de cuenta en Deudas.','Connect them with Plaid or upload their statements in Debts.')}</p>`:''}`;
+  ${sinDatos.length?`<p class="chico" style="margin:10px 2px">${L('Sin datos de interés todavía:','No interest data yet:')} ${sinDatos.map(c=>esc(cuentaN(c))).join(', ')}. ${L('Conéctalas con Plaid o sube sus estados de cuenta en Deudas. Para préstamos, basta con poner la tasa (APR) en Deudas → Actualizar datos y el interés se calcula solo.','Connect them with Plaid or upload their statements in Debts. For loans, just enter the APR in Debts → Update details and interest is calculated automatically.')}</p>`:''}`;
 }
 enganchar.intereses=()=>{
   document.getElementById('volverDeudas').onclick=()=>{S.vista='deudas';pintar();scrollTo(0,0);};
