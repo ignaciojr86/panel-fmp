@@ -803,7 +803,7 @@ async function subirEstadosCuenta(files,cuentaId){
 }
 function cajaEstadosCuenta(){
   if(!['dueno','admin'].includes(S.rol)) return '';
-  const manuales=S.cuentas.filter(c=>c.activa&&c.tipo==='credito'&&c.conexion!=='plaid');
+  const manuales=S.cuentas.filter(c=>c.activa&&c.tipo==='credito'&&(c.conexion!=='plaid'||c.apr==null));
   const rec=recordatoriosEC();
   return `${rec.map(x=>`<div class="avisoBanco amarillo"><span>📄 ${L(`Ya debe estar el nuevo estado de cuenta de <strong>${esc(cuentaN(x.c))}</strong> (el último que subiste cerró el ${fechaCorta(x.ult)}). Descárgalo y súbelo aquí.`,`The new statement for <strong>${esc(cuentaN(x.c))}</strong> should be out (the last one closed ${fechaCorta(x.ult)}). Download it and upload it here.`)}</span></div>`).join('')}
   <div class="tarjeta"><h3>📄 ${L('Subir estado de cuenta (PDF)','Upload statement (PDF)')}</h3>
@@ -815,12 +815,12 @@ function cajaEstadosCuenta(){
 }
 // Intereses pagados: préstamos (Int Amt en cada pago), tarjetas conectadas (cargo de interés) y estados de cuenta
 function datosIntereses(){
-  const cu=new Map(S.cuentas.map(c=>[c.id,c])), out=[];
+  const cu=new Map(S.cuentas.map(c=>[c.id,c])), out=[], conEC=new Set((S.ec||[]).map(e=>e.cuenta_id));
   S.tx.forEach(t=>{
     const c=cu.get(t.cuenta_id); if(!c) return;
     const d=t.descripcion_original||'';
     if(c.tipo==='prestamo'){ const m=d.match(/Int Amt:\s*([\d,]*\.?\d+)/i); if(m&&+m[1].replace(/,/g,'')>0){ const p=d.match(/Principal Amt:\s*([\d,]*\.?\d+)/i); out.push({fecha:t.fecha,cuenta:c,interes:+m[1].replace(/,/g,''),cargo:0,capital:p?+p[1].replace(/,/g,''):0}); } return; }
-    if(c.tipo==='credito'&&t.origen!=='estado_cuenta'&&+t.monto<0){
+    if(c.tipo==='credito'&&t.origen!=='estado_cuenta'&&!conEC.has(c.id)&&+t.monto<0){ // si hay estados de cuenta, de ahí sale el interés
       if(/interest charge|interest charged|purchase interest|cash advance interest|finance charge|intereses/i.test(d)) out.push({fecha:t.fecha,cuenta:c,interes:-t.monto,cargo:0,capital:0});
       else if(/late fee|late payment fee|annual fee|over ?limit fee|returned payment fee/i.test(d)) out.push({fecha:t.fecha,cuenta:c,interes:0,cargo:-t.monto,capital:0});
     }
