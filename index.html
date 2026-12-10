@@ -279,7 +279,7 @@ function avisosBanco(){
     const dias=ref?Math.floor((Date.now()-new Date(ref).getTime())/864e5):0;
     if(c.estado==='reconectar') out.push({nivel:'rojo',item:c.item_id,boton:'reconectar',texto:L(`${c.institucion} necesita que lo reconectes. Mientras tanto no llegan movimientos nuevos.`,`${c.institucion} needs to be reconnected. Until then no new transactions arrive.`)});
     else if(c.estado==='error') out.push({nivel:'rojo',item:c.item_id,boton:'reintentar',texto:L(`Falló la última actualización de ${c.institucion}${c.error?` (${c.error})`:''}. Prueba otra vez; si sigue fallando, reconéctalo.`,`The last update from ${c.institucion} failed${c.error?` (${c.error})`:''}. Try again; if it keeps failing, reconnect it.`)});
-    else if(dias>=4) out.push({nivel:'amarillo',item:c.item_id,boton:'reintentar',texto:L(`Hace ${dias} días que no llegan movimientos de ${c.institucion}. Si sí usaste esas cuentas, actualiza; si no llega nada, reconéctalo.`,`No new transactions from ${c.institucion} in ${dias} days. If you used those accounts, refresh; if nothing arrives, reconnect it.`)});
+    else if(dias>=(c.dias_limite||4)) out.push({nivel:'amarillo',item:c.item_id,boton:'reintentar',texto:L(`Hace ${dias} días que no llegan movimientos de ${c.institucion}. Si sí usaste esas cuentas, actualiza; si no llega nada, reconéctalo.`,`No new transactions from ${c.institucion} in ${dias} days. If you used those accounts, refresh; if nothing arrives, reconnect it.`)});
   }
   return out;
 }
