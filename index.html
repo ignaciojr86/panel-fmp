@@ -235,7 +235,10 @@ async function cargarTodo(){
   const sl=await sb.from('saldos').select('*').order('fecha'); S.saldos=sl.data||[];
   const td=await sb.from('tarjetas_debito').select('*').order('ultimos4'); S.tdeb=td.data||[];
   const ec=await sb.from('estados_cuenta').select('id,cuenta_id,emisor,ultimos4,fecha_corte,intereses,cargos,saldo_nuevo,apr,pago_minimo,fecha_pago,intereses_anio').order('fecha_corte'); S.ec=ec.data||[];
-  S.tx=tx.data||[]; S.cats=cats.data||[]; S.cuentas=cu.data||[]; S.rec=rec.data||[]; S.pc=pc.data||[];
+  S.tx=tx.data||[]; S.cats=cats.data||[]; S.cuentas=cu.data||[]; S.pc=pc.data||[];
+  // Solo suscripciones, servicios y seguros reales; las compras frecuentes y préstamos van aparte
+  const recs=rec.data||[]; const esReal=r=>!r.clase||['suscripcion','servicio','seguro'].includes(r.clase);
+  S.rec=recs.filter(esReal); S.recNo=recs.filter(r=>!esReal(r));
   if(['dueno','admin'].includes(S.rol)){ const cx=await sb.rpc('mis_conexiones'); S.conex=cx.data||[]; }
   if(esDueno()){ const inv=await sb.from('invitaciones').select('*').order('creado'); S.inv=inv.data||[]; }
   const meses=[...new Set(S.tx.map(t=>t.fecha.slice(0,7)))].sort().reverse();
@@ -981,11 +984,12 @@ enganchar.intereses=()=>{
 // ----- Suscripciones (cobros que se repiten + lo que hay que cancelar) -----
 const FREC={semanal:[['cada semana','weekly'],52/12],quincenal:[['cada 2 semanas','every 2 weeks'],26/12],mensual:[['cada mes','monthly'],1],bimestral:[['cada 2 meses','every 2 months'],1/2],trimestral:[['cada 3 meses','quarterly'],1/3],anual:[['cada año','yearly'],1/12]};
 const alMes=r=>(+r.monto_tipico||0)*(FREC[r.frecuencia]?.[1]??1);
+const CLASES={suscripcion:['Suscripción','Subscription'],servicio:['Servicio fijo','Fixed service'],seguro:['Seguro','Insurance'],prestamo:['Préstamo/tarjeta','Loan/card'],compra_frecuente:['Compra frecuente','Frequent purchase'],otro:['Otro','Other']};
 function vSuscripciones(){
-  const grupos=[['pendiente',L('Por decidir','To decide')],['mantener',L('Se quedan','Keeping')],['cancelar',L('Por cancelar','To cancel')],['cancelada',L('Cancelados','Cancelled')],['historial',L('Ya no cobran','No longer charged')]];
-  const enTab=(r,g)=>g==='historial'?(r.activo===false&&['pendiente','mantener'].includes(r.decision)):(g==='pendiente'||g==='mantener')?(r.decision===g&&r.activo!==false):r.decision===g;
+  const grupos=[['pendiente',L('Por decidir','To decide')],['mantener',L('Se quedan','Keeping')],['cancelar',L('Por cancelar','To cancel')],['cancelada',L('Cancelados','Cancelled')],['historial',L('Ya no cobran','No longer charged')],['no',L('No son suscripciones','Not subscriptions')]];
+  const enTab=(r,g)=>g==='no'?false:g==='historial'?(r.activo===false&&['pendiente','mantener'].includes(r.decision)):(g==='pendiente'||g==='mantener')?(r.decision===g&&r.activo!==false):r.decision===g;
   if(!S.subTab) S.subTab=S.rec.some(r=>enTab(r,'pendiente'))?'pendiente':'mantener';
-  const k=S.subTab, xs=S.rec.filter(r=>enTab(r,k)).sort((a,b)=>k==='historial'?(+b.total_gastado||0)-(+a.total_gastado||0):alMes(b)-alMes(a));
+  const k=S.subTab, xs=k==='no'?(S.recNo||[]).slice().sort((a,b)=>(+b.total_gastado||0)-(+a.total_gastado||0)):S.rec.filter(r=>enTab(r,k)).sort((a,b)=>k==='historial'?(+b.total_gastado||0)-(+a.total_gastado||0):alMes(b)-alMes(a));
   const sum=d=>S.rec.filter(r=>d.includes(r.decision)&&(r.activo!==false||r.decision==='cancelada')).reduce((a,r)=>a+alMes(r),0);
   const totalHist=S.rec.reduce((a,r)=>a+(+r.total_gastado||0),0);
   const desdeHist=S.rec.map(r=>r.primera_fecha).filter(Boolean).sort()[0];
@@ -994,12 +998,14 @@ function vSuscripciones(){
   const tarjeta=r=>{const c=catPorId(r.categoria_id); return `
     <div class="tarjeta" data-r="${r.id}">
       <div class="fila entre"><strong>${esc(r.comercio)}</strong><span class="monto">${dinero(r.monto_tipico)}</span></div>
+      ${r.clase?`<div class="chico" style="margin:2px 0"><span class="chip">${esc(L(...(CLASES[r.clase]||CLASES.otro)))}</span>${r.que_es?` 🤖 ${esc(r.que_es)}`:''}</div>`:''}
       <div class="chico">${FREC[r.frecuencia]?L(...FREC[r.frecuencia][0]):''}${r.frecuencia!=='mensual'?` · ≈ ${dinero(alMes(r))}/${L('mes','mo')}`:''} · ${r.veces} ${L(r.veces==1?'cobro':'cobros',r.veces==1?'charge':'charges')} · ${L('último','last')} ${fechaCorta(r.ultima_fecha)} ${c?`· ${esc(catN(c))}`:''} <span class="chip ${r.ambito}">${ambN(r.ambito)}</span></div>
       ${r.total_gastado?`<div class="chico">${L('Pagado en total:','Total paid:')} <strong>${dinero(r.total_gastado)}</strong> ${L('desde el','since')} ${fechaCorta(r.primera_fecha)}/${String(r.primera_fecha).slice(0,4)}${r.activo===false?' · '+L('ya no se cobra','no longer charged'):''}</div>`:''}
       ${r.nota?`<div class="aviso">⚠️ ${esc(/^cobro_tras_cancelar:/.test(r.nota)?L('Volvió a cobrar después de marcarlo como cancelado','Charged again after you marked it cancelled')+' ('+fechaCorta(r.nota.split(':')[1])+')':r.nota)}</div>`:''}
       <div class="btns" style="margin-top:8px">
         <button class="btn s mini verCobros">${L('Ver cobros','See charges')} ▾</button>
-        ${editar&&k!=='mantener'&&k!=='cancelada'&&k!=='historial'?`<button class="btn s mini mant">${L('Se queda','Keep')}</button>`:''}
+        ${editar?(k==='no'?`<button class="btn s mini esSub">${L('Sí es suscripción','It is a subscription')}</button>`:`<button class="btn s mini noSub" title="${L('Ej. súper, gasolina: compras que solo coinciden en monto','E.g. groceries, gas: purchases that just match in amount')}">${L('No es suscripción','Not a subscription')}</button>`):''}
+        ${editar&&k!=='mantener'&&k!=='cancelada'&&k!=='historial'&&k!=='no'?`<button class="btn s mini mant">${L('Se queda','Keep')}</button>`:''}
         ${editar&&(k==='pendiente'||k==='mantener')?`<button class="btn p mini canc">${L('Cancelar','Cancel it')}</button>`:''}
         ${editar&&k==='cancelar'?`<button class="btn v mini lista">${L('Ya lo cancelé','I cancelled it')}</button>`:''}
         ${editar&&k==='cancelada'?`<button class="btn s mini mant">${L('Lo volví a activar','I reactivated it')}</button>`:''}
@@ -1013,8 +1019,8 @@ function vSuscripciones(){
     <div class="kpi"><div class="l">${L('Ahorro por cancelar','Savings from cancelling')}</div><div class="v pos">${dinero(sum(['cancelada']))}/${L('mes','mo')}</div></div>
     <div class="kpi"><div class="l">${L('Pagado en cobros fijos','Paid in fixed charges')}${desdeHist?' '+L('desde','since')+' '+fechaCorta(desdeHist)+'/'+desdeHist.slice(0,4):''}</div><div class="v">${dinero(totalHist)}</div></div>
   </div><div class="chico">${L('Se detectan solos con hasta 3 años de tu historial del banco. Montos semanales o anuales se convierten a su equivalente al mes. "Ya no cobran" muestra los que se dejaron de cobrar, para que veas cuánto se fue en ellos.','Detected automatically from up to 3 years of your bank history. Weekly or yearly amounts are converted to their monthly equivalent. "No longer charged" shows the ones that stopped, so you can see how much went to them.')}</div></div>
-  <div class="filtros" id="subTabs">${grupos.map(([g,t])=>{const n=S.rec.filter(r=>enTab(r,g)).length+(g==='cancelar'?notas.filter(p=>!p.hecho).length:0);return `<button data-s="${g}" class="${k===g?'act':''}">${t} (${n})</button>`;}).join('')}</div>
-  ${xs.length?xs.map(tarjeta).join(''):`<div class="vacio">${({pendiente:L('Nada por decidir. ¡Al día!','Nothing to decide. All caught up!'),mantener:L('Todavía no marcas ninguno como "Se queda".','Nothing marked "Keep" yet.'),cancelar:L('No hay cobros por cancelar.','No charges to cancel.'),cancelada:L('Todavía no cancelas ninguno.','Nothing cancelled yet.'),historial:L('No hay cobros que se hayan dejado de cobrar.','No charges have stopped.')})[k]}</div>`}
+  <div class="filtros" id="subTabs">${grupos.map(([g,t])=>{const n=(g==='no'?(S.recNo||[]).length:S.rec.filter(r=>enTab(r,g)).length)+(g==='cancelar'?notas.filter(p=>!p.hecho).length:0);return `<button data-s="${g}" class="${k===g?'act':''}">${t} (${n})</button>`;}).join('')}</div>
+  ${xs.length?xs.map(tarjeta).join(''):`<div class="vacio">${({pendiente:L('Nada por decidir. ¡Al día!','Nothing to decide. All caught up!'),mantener:L('Todavía no marcas ninguno como "Se queda".','Nothing marked "Keep" yet.'),cancelar:L('No hay cobros por cancelar.','No charges to cancel.'),cancelada:L('Todavía no cancelas ninguno.','Nothing cancelled yet.'),historial:L('No hay cobros que se hayan dejado de cobrar.','No charges have stopped.'),no:L('Aquí aparecen los cobros que se repiten pero no son suscripciones (súper, gasolina…).','Repeating charges that are not subscriptions (groceries, gas…) show here.')})[k]}</div>`}
   ${k==='cancelar'?`<h3 style="margin:14px 2px 8px">${L('Otras notas por cancelar','Other things to cancel')}</h3><div class="tarjeta">
     ${editar?`<div class="fila"><input type="text" id="nuevoPc" placeholder="${L('Ej. Llamar a Verizon para bajar el plan…','E.g. Call Verizon to lower the plan…')}"><button class="btn p mini" id="addPc">${L('Agregar','Add')}</button></div>`:''}
     ${notas.length?notas.map(p=>`<div class="fila entre" style="border-bottom:1px solid var(--gris1)"><label class="check" style="border:0;flex:1"><input type="checkbox" data-p="${p.id}" ${p.hecho?'checked':''}><span class="${p.hecho?'hecho':''}">${esc(p.texto)}<div class="chico">${new Date(p.creado).toLocaleDateString(loc())}</div></span></label>${editar?`<button class="btn s mini borrarPc" data-p2="${p.id}">🗑</button>`:''}</div>`).join(''):`<div class="chico">${L('Sin notas.','No notes.')}</div>`}
@@ -1023,7 +1029,11 @@ function vSuscripciones(){
 enganchar.suscripciones=()=>{
   document.querySelectorAll('#subTabs button').forEach(b=>b.onclick=()=>{S.subTab=b.dataset.s;pintar();});
   document.querySelectorAll('.tarjeta[data-r]').forEach(el=>{
-    const r=S.rec.find(x=>x.id==el.dataset.r);
+    const r=S.rec.find(x=>x.id==el.dataset.r)||(S.recNo||[]).find(x=>x.id==el.dataset.r);
+    const clase=async c=>{ const {error}=await sb.from('recurrentes').update({clase:c,clase_por:'manual'}).eq('id',r.id); if(error) return toast('Error: '+error.message);
+      r.clase=c; r.clase_por='manual'; const todos=[...S.rec,...(S.recNo||[])]; const esReal=x=>!x.clase||['suscripcion','servicio','seguro'].includes(x.clase); S.rec=todos.filter(esReal); S.recNo=todos.filter(x=>!esReal(x)); pintar(); };
+    el.querySelector('.noSub')?.addEventListener('click',()=>clase('compra_frecuente'));
+    el.querySelector('.esSub')?.addEventListener('click',()=>clase('suscripcion'));
     const poner=async(dec)=>{ const {error}=await sb.from('recurrentes').update({decision:dec,nota:null}).eq('id',r.id); if(error){toast('Error: '+error.message);return false;} r.decision=dec; r.nota=null; return true; };
     el.querySelector('.verCobros').addEventListener('click',async(ev)=>{
       const caja=el.querySelector('.cobrosRec'), bt=ev.currentTarget;
