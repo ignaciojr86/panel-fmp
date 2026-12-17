@@ -43,6 +43,8 @@
   .grupoV{border:2px solid #7B61C9;border-radius:calc(var(--radio) + 4px);padding:8px 8px 0;margin-bottom:12px;background:#F4F0FF}
   .grupoV .cab{font-size:13px;color:#4B2E9E;padding:2px 4px 8px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
   .grupoV .tarjeta{margin-bottom:8px}
+  .notaIA{font-size:12px;margin-top:6px;padding:6px 8px;background:#EEF4FF;border-radius:8px;color:#1D4E9E}
+  .notaIA.duda{background:#FFF4D6;color:#6B4700}
   .desglose{font-size:12px;margin-top:6px;padding:6px 8px;background:#FFF7E6;border-radius:8px;color:#6B4700}
   h2{font-size:18px;margin:6px 2px 12px}
   h3{font-size:15px;margin:0 0 10px;color:var(--gris7)}
@@ -231,6 +233,7 @@ async function cargarTodo(){
   for(const r of [tx,cats,cu,rec,pc]) if(r.error) console.warn(r.error);
   const cf=await sb.from('configuracion').select('*').maybeSingle(); if(cf.data){ S.conf=cf.data; if(cf.data.fecha_inicio) S.inicio=cf.data.fecha_inicio; }
   const sl=await sb.from('saldos').select('*').order('fecha'); S.saldos=sl.data||[];
+  const td=await sb.from('tarjetas_debito').select('*').order('ultimos4'); S.tdeb=td.data||[];
   const ec=await sb.from('estados_cuenta').select('id,cuenta_id,emisor,ultimos4,fecha_corte,intereses,cargos,saldo_nuevo,apr,pago_minimo,fecha_pago,intereses_anio').order('fecha_corte'); S.ec=ec.data||[];
   S.tx=tx.data||[]; S.cats=cats.data||[]; S.cuentas=cu.data||[]; S.rec=rec.data||[]; S.pc=pc.data||[];
   if(['dueno','admin'].includes(S.rol)){ const cx=await sb.rpc('mis_conexiones'); S.conex=cx.data||[]; }
@@ -313,7 +316,7 @@ function marco(contenido){
   return `
   <div class="tope"><header><button id="irGeneral" class="marca ${S.vista==='general'||S.vista==='bitacora'?'act':''}" title="${L('General: cuenta, idioma, personas, bitácora','General: account, language, people, log')}"><img src="logo.png" alt="FMP"><span>Panel</span></button><span class="quien">${esc(S.yo?.nombre||'')}</span>${botonIdioma()}</header>
   ${['dueno','admin','negocio','lectura'].includes(S.rol)?`<div class="modulos"><button data-m="fin" class="${esVentas()||esProv()||S.vista==='general'||S.vista==='bitacora'?'':'act'}">${L('Finanzas','Finances')}</button><button data-m="ventas" class="${esVentas()?'act':''}">${L('Ventas','Sales')}</button><button data-m="prov" class="${esProv()?'act':''}">${L('Proveedores','Suppliers')}</button></div>`:''}</div>
-  <main>${avisosBanco().map(a=>`<div class="avisoBanco ${a.nivel}"><span>⚠️ ${esc(a.texto)}</span><span class="btns" style="margin:0">${a.boton==='reintentar'?`<button class="btn s mini abReintentar">↻ ${L('Actualizar','Refresh')}</button>`:''}<button class="btn p mini abReconectar" data-item="${esc(a.item)}">${L('Reconectar','Reconnect')}</button></span></div>`).join('')}${contenido}</main>
+  <main>${!esVentas()&&!esProv()&&S.vista!=='deudas'&&['dueno','admin'].includes(S.rol)?recordatoriosEC().map(x=>`<div class="avisoBanco amarillo"><span>📄 ${L(`Toca subir el estado de cuenta de <strong>${esc(cuentaN(x.c))}</strong>${x.c.ultimos4?' …'+esc(x.c.ultimos4):''} (el último cerró el ${fechaCorta(x.ult)}).`,`Time to upload the statement for <strong>${esc(cuentaN(x.c))}</strong>${x.c.ultimos4?' …'+esc(x.c.ultimos4):''} (last one closed ${fechaCorta(x.ult)}).`)}</span><span class="btns" style="margin:0"><button class="btn p mini irDeudas">${L('Subir','Upload')}</button></span></div>`).join(''):''}${avisosBanco().map(a=>`<div class="avisoBanco ${a.nivel}"><span>⚠️ ${esc(a.texto)}</span><span class="btns" style="margin:0">${a.boton==='reintentar'?`<button class="btn s mini abReintentar">↻ ${L('Actualizar','Refresh')}</button>`:''}<button class="btn p mini abReconectar" data-item="${esc(a.item)}">${L('Reconectar','Reconnect')}</button></span></div>`).join('')}${contenido}</main>
   <nav>${esProv()?`${b('p_lista',L('Proveedores','Suppliers'))}${b('p_pedidos',L('Pedidos','Orders'),(S.prov?.pedidos||[]).filter(o=>!['recibido','cancelado'].includes(o.estado)).length)}${b('p_reabastecer',L('Reabastecer','Restock'))}${b('p_ajustes',L('Ajustes','Settings'))}`:esVentas()?`${b('v_resumen',L('Ventas','Sales'))}${b('v_ordenes',L('Órdenes','Orders'))}${b('v_productos',L('Productos','Products'))}${b('v_taxes','Taxes',(S.shop?.ords||[]).filter(ksSinTax).length)}${b('v_ajustes',L('Ajustes','Settings'))}`:`${b('revisar',L('Revisar','Review'),porRevisar)}${b('tabla',L('Movimientos','Transactions'))}${b('reportes',L('Reportes','Reports'))}${b('deudas',L('Deudas','Debts'))}${b('suscripciones',L('Suscripciones','Subscriptions'),pendSus)}${b('ajustes',L('Ajustes','Settings'))}`}</nav>`;
 }
 
@@ -332,6 +335,7 @@ function pintar(){
   document.querySelector('header .btnIdioma').onclick=e=>cambiarIdioma(e.currentTarget.dataset.lang);
   enganchar[S.vista]?.();
   document.querySelectorAll('.abReconectar').forEach(b=>b.onclick=()=>abrirPlaid(b.dataset.item));
+  document.querySelectorAll('.irDeudas').forEach(b=>b.onclick=()=>{S.vista='deudas';S.vistaFin='deudas';pintar();scrollTo(0,0);});
   document.querySelectorAll('.abReintentar').forEach(b=>b.onclick=async()=>{
     b.disabled=true; const r=await llamarPlaid({action:'sync'});
     if(r.error){ b.disabled=false; return toast('Error: '+r.error); }
@@ -359,7 +363,7 @@ function vRevisar(){
   const total=lista.length; lista=lista.slice(0,80);
   const fb=(k,t)=>`<button data-f="${k}" class="${f===k?'act':''}">${t}</button>`;
   return `
-  <div class="fila entre"><h2>${L('Revisar movimientos','Review transactions')}</h2>${['dueno','admin'].includes(S.rol)&&S.conex.length?`<button class="btn s mini" id="refrescarBanco">↻ ${L('Actualizar','Refresh')}</button>`:''}</div>
+  <div class="fila entre"><h2>${L('Revisar movimientos','Review transactions')}</h2><span class="btns" style="margin:0">${['dueno','admin'].includes(S.rol)?`<button class="btn p mini" id="iaTodo">✨ ${L('Categorizar con IA','Categorize with AI')}</button>`:''}${['dueno','admin'].includes(S.rol)&&S.conex.length?`<button class="btn s mini" id="refrescarBanco">↻ ${L('Actualizar','Refresh')}</button>`:''}</span></div>
   ${['dueno','admin'].includes(S.rol)&&S.conex.length?`<p class="chico" style="margin:-6px 2px 8px">${L('Banco revisado:','Bank checked:')} ${S.conex.map(c=>c.ultima_sync?new Date(c.ultima_sync).toLocaleString(loc(),{dateStyle:'short',timeStyle:'short'}):'—').join(' · ')}</p>`:''}
   <div class="filtros">${fb('por_revisar',L('Por revisar','To review'))}${fb('sin_cat',`${L('Sin categoría','Uncategorized')} (${sinCat})`)}${fb('negocio',L('Negocio','Business'))}${fb('confirmadas',L('Confirmados','Confirmed'))}${fb('todas',L('Todos','All'))}${anteriores?fb('anteriores',`${L('Anteriores (archivo)','Earlier (archive)')} (${anteriores})`):''}</div>
   <p class="chico" style="margin:-2px 2px 10px">${f==='anteriores'?L(`Movimientos antes del ${fechaLarga(S.inicio)}. Están guardados y cuentan en Reportes y Tabla, pero no hace falta revisarlos.`,`Transactions before ${fechaLarga(S.inicio)}. They are saved and count in Reports and Table, but you don't need to review them.`):L(`Revisando desde el ${fechaLarga(S.inicio)}. Lo anterior queda en archivo.`,`Reviewing from ${fechaLarga(S.inicio)}. Earlier transactions are archived.`)}</p>
@@ -367,6 +371,27 @@ function vRevisar(){
   ${f==='por_revisar' && sugeridas && puedeEditar() ? `<div class="tarjeta fila entre"><span class="chico">${L(`${sugeridas} ya traen categoría sugerida. Revísalas y confírmalas de una vez si están bien.`,`${sugeridas} already have a suggested category. Review them and confirm them all at once if they look right.`)}</span><button class="btn v mini" id="confTodas">${L('Confirmar sugeridas','Confirm suggested')}</button></div>`:''}
   ${lista.length? listaAgrupada(lista) : `<div class="vacio">${L('Todo al día. No hay movimientos aquí.','All caught up. No transactions here.')}</div>`}
   ${total>80?`<p class="chico" style="text-align:center">${L(`Mostrando 80 de ${total}. Usa el buscador para encontrar más.`,`Showing 80 of ${total}. Use search to find more.`)}</p>`:''}`;
+}
+// ---- Quién gastó: por la tarjeta de débito que aparece en la descripción, o por la cuenta ----
+const tarjetaDe=t=>{ const m=(t.descripcion_original||'').match(/\b(?:VNT|NYC|NEC|NPP|ONS|[A-Z]{3})\s(\d{4})\b(?!\d)/)||(t.descripcion_original||'').match(/[•*]{2,}\s?(\d{4})\b/); return m?m[1]:null; };
+function personaDe(t){
+  const u=tarjetaDe(t); const td=u&&(S.tdeb||[]).find(x=>x.ultimos4===u); if(td) return td.persona;
+  const c=S.cuentas.find(x=>x.id===t.cuenta_id); return c?.persona||null;
+}
+async function categorizarIA(ids, boton){
+  const txt=boton?.textContent; let total=0, vueltas=0;
+  try{
+    while(vueltas++<12){
+      if(boton){ boton.disabled=true; boton.textContent='✨ '+L(`Pensando… ${total?`(${total} listos)`:''}`,`Thinking… ${total?`(${total} done)`:''}`); }
+      const r=await sb.functions.invoke('categorizar',{body:ids?{ids}:{}});
+      let err=r.error?.message; if(r.error){try{const j=await r.error.context.json();err=j.error||err;}catch(_){}} if(!err&&r.data?.error) err=r.data.error;
+      if(err){ toast('Error: '+err); break; }
+      total+=r.data.procesados||0;
+      if(ids||!r.data.quedan) break;
+    }
+  } finally { if(boton){ boton.disabled=false; boton.textContent=txt; } }
+  await cargarTodo(); pintar();
+  toast(total?L(`La IA sugirió ${total} movimientos. Revisa y confirma.`,`AI suggested ${total} transactions. Review and confirm.`):L('No había nada nuevo para la IA.','Nothing new for the AI.'));
 }
 // ---- Movimientos que son el mismo dinero (PayPal↔banco, pago a tarjeta, pago a préstamo) se muestran juntos ----
 function ligados(t){
@@ -407,8 +432,9 @@ function tarjetaTx(t){
   return `
   <div class="tarjeta" data-id="${t.id}">
     <div class="fila entre"><strong>${esc(t.comercio||L('Sin nombre','No name'))}</strong><span class="monto ${t.monto>=0?'pos':'neg'}">${dinero(t.monto)}</span></div>
-    <div class="fila entre" style="margin-top:2px"><span class="chico">${fechaCorta(t.fecha)} · ${esc(cuentaN(cu))}</span><span>${amb} ${estado}</span></div>
+    <div class="fila entre" style="margin-top:2px"><span class="chico">${fechaCorta(t.fecha)} · ${esc(cuentaN(cu))}${(()=>{const p=+t.monto<0&&personaDe(t);return p?` · 👤 ${esc(p)}`:'';})()}</span><span>${amb} ${estado}</span></div>
     <div class="desc">${esc(t.descripcion_original)}</div>
+    ${t.nota_ia&&t.nota_ia!=='—'?`<div class="notaIA ${t.sugerida_por==='ia'&&t.confianza!=null&&+t.confianza<0.6?'duda':''}">${t.sugerida_por==='ia'&&t.confianza!=null&&+t.confianza<0.6?'🤔 '+L('No estoy seguro, revisa esta: ','Not sure, please check: '):'🤖 '}${esc(t.nota_ia)}</div>`:''}
     ${(()=>{const d=intPrestamo(t); return d&&(d.i||d.k)?`<div class="desglose">${L('De este pago:','Of this payment:')} <strong>${dinero(d.k)}</strong> ${L('bajó la deuda','reduced the debt')} · <strong>${dinero(d.i)}</strong> ${L('fue interés','was interest')}</div>`:'';})()}
     ${puedeEditar()?`
     <div style="margin-top:10px">${botonCat('selcat',t.id,t.categoria_id)}</div>
@@ -416,6 +442,7 @@ function tarjetaTx(t){
       <button class="btn p mini conf">${t.estado==='confirmada'?L('Guardar cambio','Save change'):L('Confirmar','Confirm')}</button>
       <button class="btn s mini siempre">${L('Siempre así','Always like this')}</button>
       <button class="btn s mini nota">${L('Nota','Note')}</button>
+      ${t.estado!=='confirmada'&&['dueno','admin'].includes(S.rol)?`<button class="btn s mini iaUno" title="${L('Preguntarle a la IA qué es y dónde va','Ask AI what it is and where it goes')}">✨ IA</button>`:''}
     </div>`:`<div class="chico" style="margin-top:6px">${esc(catN(cat)||L('Sin categoría','Uncategorized'))}</div>`}
     ${t.notas?`<div class="chico" style="margin-top:6px">📝 ${esc(t.notas)}</div>`:''}
     ${t.vinculada_id?(()=>{const v=S.tx.find(x=>x.id===t.vinculada_id);const cv=v&&S.cuentas.find(c=>c.id===v.cuenta_id);return `<div class="chico" style="margin-top:6px">🔗 ${L('Emparejado con','Matched with')} ${esc(cuentaN(cv)||L('otra cuenta','another account'))}${v?' ('+fechaCorta(v.fecha)+')':''}: ${L('no cuenta doble','not counted twice')}</div>`;})():''}
@@ -505,6 +532,8 @@ enganchar.revisar=()=>{
     await cargarTodo(); pintar();
   });
   document.querySelectorAll('.filtros button').forEach(b=>b.onclick=()=>{S.filtro=b.dataset.f;pintar();});
+  document.getElementById('iaTodo')?.addEventListener('click',e=>categorizarIA(null,e.currentTarget));
+  document.querySelectorAll('.iaUno').forEach(b=>b.onclick=()=>categorizarIA([+b.closest('.tarjeta').dataset.id],b));
   document.querySelectorAll('.confGrupo').forEach(b=>b.onclick=async()=>{
     const ids=b.closest('.grupoV').dataset.ids.split(',').map(Number);
     const xs=S.tx.filter(t=>ids.includes(t.id)&&t.estado!=='confirmada'&&t.categoria_id);
@@ -576,6 +605,19 @@ function nombrePeriodo(){
   if(S.modo==='anio') return L('Año ','Year ')+S.anio;
   return `${fechaLarga(S.desde)} ${L('al','to')} ${fechaLarga(S.hasta)}`;
 }
+function cajaPorPersona(lista){
+  const g=lista.filter(t=>+t.monto<0&&['gasto','interes'].includes(t.tipo));
+  if(!g.length) return '';
+  const P={}; for(const t of g){ const p=personaDe(t)||'—'; const c=catPorId(t.categoria_id); const k=c?catN(c):L('Sin categoría','Uncategorized');
+    P[p]=P[p]||{tot:0,n:0,cats:{}}; P[p].tot+=-t.monto; P[p].n++; P[p].cats[k]=(P[p].cats[k]||0)+(-t.monto); }
+  const filas=Object.entries(P).sort((a,b)=>(a[0]==='—')-(b[0]==='—')||b[1].tot-a[1].tot);
+  const max=Math.max(...filas.map(f=>f[1].tot));
+  return `<div class="tarjeta"><h3>👥 ${L('Gasto por persona','Spending by person')}</h3>
+    ${filas.map(([p,x])=>`<div style="margin:10px 0"><div class="fila entre"><strong>${p==='—'?L('Sin tarjeta identificada','No card identified'):'👤 '+esc(p)}</strong><strong>${dinero(x.tot)}</strong></div>
+      <div style="height:8px;background:var(--gris1);border-radius:6px;margin:4px 0"><div style="height:8px;width:${(x.tot/max*100).toFixed(1)}%;background:${p==='—'?'#9AA0A6':'#C8102E'};border-radius:6px"></div></div>
+      <div class="chico">${x.n} ${L('compras','purchases')} · ${Object.entries(x.cats).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>`${esc(k)} ${dinero(v)}`).join(' · ')}</div></div>`).join('')}
+    <p class="chico" style="margin-bottom:0">${L('"Sin tarjeta identificada" = pagos automáticos, cheques, PayPal o tarjetas que aún no asignas. Asigna las tarjetas en Ajustes → ¿Quién gastó?','"No card identified" = autopay, checks, PayPal or cards not assigned yet. Assign cards in Settings → Who spent it?')}</p></div>`;
+}
 function vReportes(){
   const meses=[...new Set(S.tx.map(t=>t.fecha.slice(0,7)))].sort().reverse();
   const anios=[...new Set(S.tx.map(t=>t.fecha.slice(0,4)))].sort().reverse();
@@ -632,6 +674,7 @@ function vReportes(){
     ${Object.keys(porDeuda).length?`<table>${Object.entries(porDeuda).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${dinero(v)}</td></tr>`).join('')}</table>`:`<div class="chico">${L('Sin pagos en este periodo.','No payments in this period.')}</div>`}
     <p class="chico" style="margin-bottom:0">${L('Intereses y cargos en el periodo (préstamos, tarjetas y estados de cuenta):','Interest & fees in this period (loans, cards and statements):')} <strong>${dinero(intTot)}</strong>. <a href="#" id="repIntereses" class="noprint" onclick="return false">${L('Ver detalle','See details')} ›</a></p>
   </div>
+  ${cajaPorPersona(delMes)}
   <div class="tarjeta">
     <h3>${L('Cobros fijos activos','Active recurring charges')}</h3>
     <div class="fila entre"><span>${recAct.length} ${L('cobros que se repiten','recurring charges')}</span><span class="monto">≈ ${dinero(recMes)} / ${L('mes','month')}</span></div>
@@ -1030,10 +1073,32 @@ enganchar.bitacora=()=>{
 // ----- Ajustes -----
 const ROLES_T={dueno:['Dueño','Owner'],admin:['Administrador','Administrator'],negocio:['Solo negocio','Business only'],lectura:['Solo lectura (contador)','Read only (accountant)']};
 const ROLES=new Proxy({},{get:(_,k)=>(ROLES_T[k]||[k,k])[EN()?1:0]});
+function cajaIA(){
+  return `<div class="tarjeta"><h3>🤖 ${L('IA para categorizar','AI categorizer')}</h3>
+    <p class="chico" style="margin-top:-4px">${L('Cada hora la IA revisa los movimientos nuevos, busca en internet los nombres raros, te dice qué negocio es y sugiere la categoría según cómo has categorizado antes. Tú solo confirmas. Además, cuando confirmas el mismo comercio 2 veces con la misma categoría, se crea una regla sola.','Every hour the AI reviews new transactions, searches the web for odd names, tells you what business it is and suggests the category based on how you categorized before. You just confirm. When you confirm the same merchant twice with the same category, a rule is created automatically.')}</p>
+    <label class="check" style="border:0;padding-left:0"><input type="checkbox" id="iaAuto" ${S.conf?.ia_auto!==false?'checked':''}><span>${L('Categorizar sola cada hora','Categorize automatically every hour')}</span></label>
+    <div class="chico" style="margin:8px 0 4px"><strong>${L('Instrucciones para la IA','Instructions for the AI')}</strong> — ${L('escribe aquí tus reglas en palabras normales; la IA las sigue.','write your rules in plain words; the AI follows them.')}</div>
+    <textarea id="guiaIA" rows="9" style="width:100%;padding:9px;border:1px solid var(--gris3);border-radius:10px;font-size:13px">${esc(S.conf?.guia_ia||'')}</textarea>
+    <div class="btns"><button class="btn p mini" id="gGuia">${L('Guardar','Save')}</button></div></div>`;
+}
+function cajaPersonas(){
+  const vistas={}; S.tx.forEach(t=>{ const u=+t.monto<0&&tarjetaDe(t); if(u){ const k=u+'|'+t.cuenta_id; vistas[k]=(vistas[k]||0)+1; } });
+  const det=Object.entries(vistas).map(([k,n])=>{const [u,c]=k.split('|');return {u,c:+c,n};}).filter(x=>x.n>=3).sort((a,b)=>b.n-a.n);
+  const us=[...new Set([...det.map(x=>x.u),...(S.tdeb||[]).map(x=>x.ultimos4)])];
+  const personas=[...new Set([...(S.tdeb||[]).map(x=>x.persona),...S.cuentas.map(c=>c.persona).filter(Boolean),'Ignacio','Carla'])];
+  return `<div class="tarjeta"><h3>👥 ${L('¿Quién gastó?','Who spent it?')}</h3>
+    <p class="chico" style="margin-top:-4px">${L('Di de quién es cada tarjeta de débito (los últimos 4 números que salen en el banco). Así los reportes separan lo que gasta cada quien.','Say whose each debit card is (last 4 digits shown by the bank). Reports then split spending by person.')}</p>
+    <datalist id="dlPersonas">${personas.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
+    ${us.map(u=>{const td=(S.tdeb||[]).find(x=>x.ultimos4===u); const d=det.filter(x=>x.u===u); return `<div class="fila" style="gap:8px;margin:6px 0"><span style="min-width:120px">💳 …${esc(u)}<div class="chico">${d.map(x=>esc(cuentaN(S.cuentas.find(c=>c.id===x.c))))+' · '+d.reduce((a,x)=>a+x.n,0)+' '+L('compras','purchases')}</div></span><input list="dlPersonas" class="tdPersona" data-u="${esc(u)}" value="${esc(td?.persona||'')}" placeholder="${L('¿De quién?','Whose?')}" style="flex:1;padding:8px;border:1px solid var(--gris3);border-radius:10px"></div>`;}).join('')}
+    <div class="chico" style="margin:10px 0 4px"><strong>${L('Cuentas de una sola persona','Single-person accounts')}</strong> — ${L('si toda una cuenta la usa una persona (por ejemplo, la de Wells Fargo).','if one person uses a whole account (e.g. Wells Fargo).')}</div>
+    ${S.cuentas.filter(c=>c.activa&&['cheques','credito'].includes(c.tipo)).map(c=>`<div class="fila" style="gap:8px;margin:4px 0"><span style="min-width:120px" class="chico">${esc(cuentaN(c))}${c.ultimos4?' …'+esc(c.ultimos4):''}</span><input list="dlPersonas" class="ctaPersona" data-id="${c.id}" value="${esc(c.persona||'')}" placeholder="${L('Varios','Several')}" style="flex:1;padding:8px;border:1px solid var(--gris3);border-radius:10px"></div>`).join('')}
+    <div class="btns"><button class="btn p mini" id="gPersonas">${L('Guardar','Save')}</button></div></div>`;
+}
 function vAjustes(){
   const propias=S.cats.filter(c=>c.personalizada);
   return `
   <h2>${L('Ajustes de Finanzas','Finance settings')}</h2>
+  ${['dueno','admin'].includes(S.rol)?cajaIA()+cajaPersonas():''}
   ${['dueno','admin'].includes(S.rol)?`<div class="tarjeta">
     <h3>${L('Revisar movimientos desde','Review transactions from')}</h3>
     <p class="chico" style="margin-top:-4px">${L('En "Revisar" solo aparecen los movimientos desde esta fecha. Los anteriores quedan guardados en archivo y siguen contando en Reportes y Tabla.','"Review" only shows transactions from this date on. Earlier ones stay saved in the archive and still count in Reports and Table.')}</p>
@@ -1173,6 +1238,21 @@ enganchar.ajustes=()=>{
   });
   const guardarInicio=async(f)=>{ if(!f) return; const {error}=await sb.from('configuracion').update({fecha_inicio:f,actualizado:new Date().toISOString()}).eq('id',1); if(error) return toast('Error: '+error.message); S.inicio=f; toast(L(`Revisando desde el ${fechaLarga(f)}`,`Reviewing from ${fechaLarga(f)}`)); pintar(); };
   document.getElementById('gInicio')?.addEventListener('click',()=>guardarInicio(document.getElementById('fInicio').value));
+  document.getElementById('gGuia')?.addEventListener('click',async()=>{
+    const ch={guia_ia:document.getElementById('guiaIA').value, ia_auto:document.getElementById('iaAuto').checked};
+    const {error}=await sb.from('configuracion').update(ch).eq('id',1); if(error) return toast('Error: '+error.message);
+    Object.assign(S.conf,ch); toast(L('Guardado. La IA usará estas instrucciones.','Saved. The AI will use these instructions.'));
+  });
+  document.getElementById('iaAuto')?.addEventListener('change',async e=>{ await sb.from('configuracion').update({ia_auto:e.target.checked}).eq('id',1); S.conf.ia_auto=e.target.checked; });
+  document.getElementById('gPersonas')?.addEventListener('click',async()=>{
+    const filas=[...document.querySelectorAll('.tdPersona')].map(i=>({ultimos4:i.dataset.u,persona:i.value.trim()}));
+    const conP=filas.filter(f=>f.persona), sinP=filas.filter(f=>!f.persona).map(f=>f.ultimos4);
+    if(conP.length){ const {error}=await sb.from('tarjetas_debito').upsert(conP,{onConflict:'ultimos4'}); if(error) return toast('Error: '+error.message); }
+    if(sinP.length) await sb.from('tarjetas_debito').delete().in('ultimos4',sinP);
+    for(const i of document.querySelectorAll('.ctaPersona')){ const v=i.value.trim()||null; const c=S.cuentas.find(x=>x.id===+i.dataset.id); if(c&&(c.persona||null)!==v){ await sb.from('cuentas').update({persona:v}).eq('id',c.id); c.persona=v; } }
+    const td=await sb.from('tarjetas_debito').select('*').order('ultimos4'); S.tdeb=td.data||[];
+    toast(L('Guardado','Saved')); pintar();
+  });
   document.querySelectorAll('[data-ini]').forEach(b=>b.onclick=()=>guardarInicio(b.dataset.ini));
   document.querySelectorAll('.cambiaLang').forEach(b=>b.onclick=()=>cambiarIdioma(b.dataset.lang));
   document.getElementById('verBitacora')?.addEventListener('click',()=>{S.bit=undefined;S.vista='bitacora';pintar();scrollTo(0,0);});
