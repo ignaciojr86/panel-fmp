@@ -389,6 +389,16 @@ async function confirmarTx(t, catId){
   if(!cat){ toast(L('Elige una categoría primero','Choose a category first')); return false; }
   const {data:{user}}=await sb.auth.getUser();
   const cambios={categoria_id:cat.id, ambito:ambitoPara(cat), tipo:tipoPara(cat,t.monto), estado:'confirmada', sugerida_por:t.sugerida_por||'manual', confirmado_por:user.id, confirmado_en:new Date().toISOString()};
+  // Pagado con PayPal: el gasto real vive en la cuenta de PayPal. Si eligen una categoría de gasto en el lado del banco,
+  // esa categoría se pone en el movimiento de PayPal y el del banco queda como "Entre mis cuentas" (para no contar doble).
+  const v=t.vinculada_id&&S.tx.find(x=>x.id===t.vinculada_id), cv=v&&S.cuentas.find(c=>c.id===v.cuenta_id), ct=S.cuentas.find(c=>c.id===t.cuenta_id);
+  const ladoBancoPP=v&&/paypal/i.test(cv?.institucion||'')&&!/paypal/i.test(ct?.institucion||'')&&/paypal/i.test(t.descripcion_original||'');
+  if(ladoBancoPP&&cat.ambito!=='transferencia'){
+    const enPP={categoria_id:cat.id, ambito:ambitoPara(cat), tipo:tipoPara(cat,v.monto), estado:'confirmada', confirmado_por:user.id, confirmado_en:cambios.confirmado_en};
+    const r1=await sb.from('transacciones').update(enPP).eq('id',v.id); if(!r1.error) Object.assign(v,enPP);
+    const tr=S.cats.find(c=>c.ambito==='transferencia'&&/entre mis cuentas/i.test(c.nombre));
+    if(tr){ Object.assign(cambios,{categoria_id:tr.id, ambito:'personal', tipo:'transferencia'}); toast(L('Pagado con PayPal: la categoría se puso en el movimiento de PayPal y este quedó como "Entre mis cuentas".','Paid via PayPal: the category went on the PayPal transaction and this one is "Between my accounts".')); }
+  }
   const {error}=await sb.from('transacciones').update(cambios).eq('id',t.id);
   if(error){ toast(L('No se pudo guardar: ','Could not save: ')+error.message); return false; }
   Object.assign(t,cambios); return true;
