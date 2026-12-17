@@ -40,6 +40,10 @@
   nav button.act{color:var(--rojo);font-weight:600}
   nav .burbuja{position:absolute;top:0;right:calc(50% - 22px);background:var(--rojo);color:#fff;border-radius:10px;font-size:10px;padding:0 5px;min-width:16px}
   .tarjeta{background:#fff;border-radius:var(--radio);box-shadow:var(--sombra);padding:14px;margin-bottom:10px}
+  .grupoV{border:2px solid #7B61C9;border-radius:calc(var(--radio) + 4px);padding:8px 8px 0;margin-bottom:12px;background:#F4F0FF}
+  .grupoV .cab{font-size:13px;color:#4B2E9E;padding:2px 4px 8px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+  .grupoV .tarjeta{margin-bottom:8px}
+  .desglose{font-size:12px;margin-top:6px;padding:6px 8px;background:#FFF7E6;border-radius:8px;color:#6B4700}
   h2{font-size:18px;margin:6px 2px 12px}
   h3{font-size:15px;margin:0 0 10px;color:var(--gris7)}
   .fila{display:flex;align-items:center;gap:8px}
@@ -361,8 +365,40 @@ function vRevisar(){
   <p class="chico" style="margin:-2px 2px 10px">${f==='anteriores'?L(`Movimientos antes del ${fechaLarga(S.inicio)}. Están guardados y cuentan en Reportes y Tabla, pero no hace falta revisarlos.`,`Transactions before ${fechaLarga(S.inicio)}. They are saved and count in Reports and Table, but you don't need to review them.`):L(`Revisando desde el ${fechaLarga(S.inicio)}. Lo anterior queda en archivo.`,`Reviewing from ${fechaLarga(S.inicio)}. Earlier transactions are archived.`)}</p>
   <input type="text" id="buscar" placeholder="${L('Buscar comercio…','Search merchant…')}" value="${esc(S.buscar)}" style="margin-bottom:10px">
   ${f==='por_revisar' && sugeridas && puedeEditar() ? `<div class="tarjeta fila entre"><span class="chico">${L(`${sugeridas} ya traen categoría sugerida. Revísalas y confírmalas de una vez si están bien.`,`${sugeridas} already have a suggested category. Review them and confirm them all at once if they look right.`)}</span><button class="btn v mini" id="confTodas">${L('Confirmar sugeridas','Confirm suggested')}</button></div>`:''}
-  ${lista.length? lista.map(tarjetaTx).join('') : `<div class="vacio">${L('Todo al día. No hay movimientos aquí.','All caught up. No transactions here.')}</div>`}
+  ${lista.length? listaAgrupada(lista) : `<div class="vacio">${L('Todo al día. No hay movimientos aquí.','All caught up. No transactions here.')}</div>`}
   ${total>80?`<p class="chico" style="text-align:center">${L(`Mostrando 80 de ${total}. Usa el buscador para encontrar más.`,`Showing 80 of ${total}. Use search to find more.`)}</p>`:''}`;
+}
+// ---- Movimientos que son el mismo dinero (PayPal↔banco, pago a tarjeta, pago a préstamo) se muestran juntos ----
+function ligados(t){
+  const porV=new Map(); S.tx.forEach(x=>{ if(x.vinculada_id){ if(!porV.has(x.vinculada_id)) porV.set(x.vinculada_id,[]); porV.get(x.vinculada_id).push(x);} });
+  const vistos=new Map(), cola=[t];
+  while(cola.length){ const x=cola.pop(); if(vistos.has(x.id)) continue; vistos.set(x.id,x);
+    const v=x.vinculada_id&&S.tx.find(y=>y.id===x.vinculada_id); if(v) cola.push(v); (porV.get(x.id)||[]).forEach(y=>cola.push(y)); }
+  return [...vistos.values()].sort((a,b)=>(+a.monto)-(+b.monto)); // primero lo que salió del banco
+}
+const intPrestamo=t=>{ const d=t.descripcion_original||''; const i=d.match(/Int Amt:\s*([\d,]*\.?\d+)/i), k=d.match(/Principal Amt:\s*([\d,]*\.?\d+)/i); return (i||k)?{i:+(i?.[1]||0).toString().replace(/,/g,''),k:+(k?.[1]||0).toString().replace(/,/g,'')}:null; };
+function explicaGrupo(g){
+  const ctas=g.map(t=>S.cuentas.find(c=>c.id===t.cuenta_id)||{});
+  if(ctas.some(c=>/paypal/i.test(c.institucion||''))&&ctas.some(c=>!/paypal/i.test(c.institucion||''))&&!ctas.some(c=>c.tipo==='credito'))
+    return L('Pagado con PayPal. El gasto real es el de PayPal (ponle ahí la categoría); el del banco es solo el dinero que pasó a PayPal → "Entre mis cuentas".','Paid with PayPal. The real expense is the PayPal one (categorize it there); the bank one is just money moved to PayPal → "Between my accounts".');
+  if(ctas.some(c=>c.tipo==='prestamo')){
+    const d=g.map(intPrestamo).filter(Boolean), i=d.reduce((a,x)=>a+x.i,0), k=d.reduce((a,x)=>a+x.k,0);
+    return L(`Pago a tu préstamo: sale del banco y entra al préstamo. Las dos partes van como "Pago a préstamo".`,`Loan payment: leaves the bank and goes into the loan. Both sides are "Loan payment".`)+(d.length?` <strong>${L('De este pago:','Of this payment:')} ${dinero(k)} ${L('bajó la deuda','reduced the debt')} · ${dinero(i)} ${L('fue interés','was interest')}.</strong>`:'');
+  }
+  if(ctas.some(c=>c.tipo==='credito')) return L('Pago a tu tarjeta: sale del banco y entra a la tarjeta (en verde). Las dos partes van como "Pago a tarjeta de crédito". El interés de la tarjeta llega aparte, como un cargo en la tarjeta.','Card payment: leaves the bank and goes into the card (in green). Both sides are "Credit card payment". Card interest arrives separately, as a charge on the card.');
+  return L('Dinero que pasó entre tus cuentas → "Entre mis cuentas".','Money moved between your accounts → "Between my accounts".');
+}
+function listaAgrupada(lista){
+  const hechos=new Set(); let html='';
+  for(const t of lista){
+    if(hechos.has(t.id)) continue;
+    const g=t.vinculada_id||S.tx.some(x=>x.vinculada_id===t.id)?ligados(t):[t];
+    g.forEach(x=>hechos.add(x.id));
+    if(g.length<2){ html+=tarjetaTx(t); continue; }
+    const pend=g.filter(x=>x.estado!=='confirmada'&&x.categoria_id).length;
+    html+=`<div class="grupoV" data-ids="${g.map(x=>x.id).join(',')}"><div class="cab"><span>🔗 <strong>${L(`Es el mismo dinero (${g.length} partes)`,`Same money (${g.length} parts)`)}</strong><br>${explicaGrupo(g)}</span>${pend&&puedeEditar()?`<button class="btn v mini confGrupo">${L('Confirmar juntos','Confirm together')}</button>`:''}</div>${g.map(tarjetaTx).join('')}</div>`;
+  }
+  return html;
 }
 function tarjetaTx(t){
   const cat=catPorId(t.categoria_id), cu=S.cuentas.find(c=>c.id===t.cuenta_id);
@@ -373,6 +409,7 @@ function tarjetaTx(t){
     <div class="fila entre"><strong>${esc(t.comercio||L('Sin nombre','No name'))}</strong><span class="monto ${t.monto>=0?'pos':'neg'}">${dinero(t.monto)}</span></div>
     <div class="fila entre" style="margin-top:2px"><span class="chico">${fechaCorta(t.fecha)} · ${esc(cuentaN(cu))}</span><span>${amb} ${estado}</span></div>
     <div class="desc">${esc(t.descripcion_original)}</div>
+    ${(()=>{const d=intPrestamo(t); return d&&(d.i||d.k)?`<div class="desglose">${L('De este pago:','Of this payment:')} <strong>${dinero(d.k)}</strong> ${L('bajó la deuda','reduced the debt')} · <strong>${dinero(d.i)}</strong> ${L('fue interés','was interest')}</div>`:'';})()}
     ${puedeEditar()?`
     <div style="margin-top:10px">${botonCat('selcat',t.id,t.categoria_id)}</div>
     <div class="btns">
@@ -468,6 +505,14 @@ enganchar.revisar=()=>{
     await cargarTodo(); pintar();
   });
   document.querySelectorAll('.filtros button').forEach(b=>b.onclick=()=>{S.filtro=b.dataset.f;pintar();});
+  document.querySelectorAll('.confGrupo').forEach(b=>b.onclick=async()=>{
+    const ids=b.closest('.grupoV').dataset.ids.split(',').map(Number);
+    const xs=S.tx.filter(t=>ids.includes(t.id)&&t.estado!=='confirmada'&&t.categoria_id);
+    const {data:{user}}=await sb.auth.getUser(); const ch={estado:'confirmada',confirmado_por:user.id,confirmado_en:new Date().toISOString()};
+    const {error}=await sb.from('transacciones').update(ch).in('id',xs.map(t=>t.id));
+    if(error) return toast('Error: '+error.message);
+    xs.forEach(t=>Object.assign(t,ch)); toast(L(`${xs.length} confirmados`,`${xs.length} confirmed`)); pintar();
+  });
   const bs=document.getElementById('buscar');
   bs.oninput=()=>{S.buscar=bs.value;clearTimeout(bs._t);bs._t=setTimeout(()=>{pintar();const n=document.getElementById('buscar');n.focus();n.setSelectionRange(n.value.length,n.value.length);},300);};
   const ct=document.getElementById('confTodas');
